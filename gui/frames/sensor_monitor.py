@@ -74,7 +74,7 @@ class SensorMonitor(ttk.LabelFrame):
     def _init_camera(self):
         import sys, os
         # Add scripts path for cam_sub import
-        scripts_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts")
+        scripts_path = os.path.join(os.path.dirname(__file__), "..", "..", "camera")
         scripts_path = os.path.abspath(scripts_path)
         if scripts_path not in sys.path:
             sys.path.insert(0, scripts_path)
