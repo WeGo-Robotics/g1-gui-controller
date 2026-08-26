@@ -1,307 +1,369 @@
 """
-Joint Control Panel - Real-time joint monitoring + individual joint angle control.
+Joint Control Panel - Real-time joint monitoring + individual joint control.
 Debug mode only. Uses rt/lowstate (read) and rt/lowcmd (write).
 """
 
 import math
 import threading
-import tkinter as tk
-from tkinter import ttk, messagebox
+
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QFont
+from PyQt5.QtWidgets import (
+    QGroupBox, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton,
+    QComboBox, QTabWidget, QWidget, QMessageBox, QScrollArea,
+)
 
 from ..g1_service import G1Service, JOINT_NAMES, JOINT_GROUPS, G1_NUM_MOTOR
+from .. import logutil
+from .qt_common import Card, FloatSlider, FG_DIM, FG_MUTED
+
+# Per-joint slider range (degrees). Keeps it safe.
+_JOINT_RANGE = {
+    # legs
+    0: (-60, 120), 1: (-45, 45), 2: (-45, 45),   # L hip p/r/y
+    3: (0, 150),                                    # L knee
+    4: (-45, 45), 5: (-30, 30),                     # L ankle
+    6: (-60, 120), 7: (-45, 45), 8: (-45, 45),   # R hip p/r/y
+    9: (0, 150),                                    # R knee
+    10: (-45, 45), 11: (-30, 30),                   # R ankle
+    # waist
+    12: (-90, 90), 13: (-30, 30), 14: (-30, 30),
+    # arms
+    15: (-180, 90), 16: (-30, 180), 17: (-90, 90), 18: (0, 150), 19: (-90, 90), 20: (-90, 90), 21: (-90, 90),
+    22: (-90, 180), 23: (-180, 30), 24: (-90, 90), 25: (0, 150), 26: (-90, 90), 27: (-90, 90), 28: (-90, 90),
+}
+_DEFAULT_RANGE = (-90, 90)
+
+_MONO = QFont("Monospace", 9)
 
 
-class JointControlPanel(ttk.LabelFrame):
-    def __init__(self, parent):
-        super().__init__(parent, text="관절 제어 (디버그 모드 전용)", padding=10)
+class JointControlPanel(Card):
+    _controlStarted = pyqtSignal(bool)
+
+    def __init__(self, parent=None):
+        super().__init__("관절 제어 (디버그 모드 전용)", parent)
         self._svc = G1Service()
-        self._joint_widgets = {}  # {idx: {current, speed, torque, target_entry}}
+        self._joint_widgets = {}   # {idx: {q_lbl, slider, val_lbl, go_btn}}
         self._control_active = False
+        self._widgets_enabled = None
         self._build_ui()
+
+        self._controlStarted.connect(self._on_control_started)
+
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._poll_state)
+        self._timer.start(200)
         self._poll_state()
 
+    # ── UI ───────────────────────────────────────────────────
+
     def _build_ui(self):
-        # -- Top toolbar --
-        toolbar = ttk.Frame(self)
-        toolbar.pack(fill="x", pady=(0, 8))
+        root = self.body()
 
-        ttk.Label(toolbar, text="이동 시간:").pack(side="left")
-        self._duration_var = tk.DoubleVar(value=3.0)
-        dur_scale = ttk.Scale(toolbar, from_=0.5, to=10.0, variable=self._duration_var, orient="horizontal", length=120)
-        dur_scale.pack(side="left", padx=5)
-        self._dur_label = ttk.Label(toolbar, text="3.0s", width=5)
-        self._dur_label.pack(side="left")
-        dur_scale.bind("<Motion>", lambda _: self._dur_label.config(text=f"{self._duration_var.get():.1f}s"))
+        # ── toolbar (two rows: it does not fit on one at this width) ──
+        toolbar = QHBoxLayout()
+        toolbar.setSpacing(8)
 
-        ttk.Button(toolbar, text="제로 포지션", command=self._zero_all).pack(side="right", padx=2)
-        ttk.Button(toolbar, text="전체 적용", command=self._apply_all).pack(side="right", padx=2)
-        ttk.Button(toolbar, text="현재값 복사", command=self._copy_current).pack(side="right", padx=2)
+        self._ctrl_btn = QPushButton("▶  제어 시작")
+        self._ctrl_btn.setMinimumWidth(130)
+        self._ctrl_btn.clicked.connect(self._toggle_control)
+        toolbar.addWidget(self._ctrl_btn)
 
-        # Start/stop control
-        self._ctrl_btn = ttk.Button(toolbar, text="제어 시작", command=self._toggle_control)
-        self._ctrl_btn.pack(side="right", padx=(0, 10))
+        dur_caption = QLabel("이동 시간:")
+        dur_caption.setStyleSheet(f"color: {FG_MUTED};")
+        toolbar.addWidget(dur_caption)
 
-        # -- Sin motion toolbar --
-        sin_bar = ttk.LabelFrame(self, text="진자운동", padding=5)
-        sin_bar.pack(fill="x", pady=(0, 8))
-
-        sin_left = ttk.Frame(sin_bar)
-        sin_left.pack(side="left")
-
-        ttk.Label(sin_left, text="관절:").grid(row=0, column=0, padx=2)
-        self._sin_joint_var = tk.StringVar()
-        self._sin_joint_combo = ttk.Combobox(
-            sin_left, textvariable=self._sin_joint_var, width=18, state="readonly",
-            values=[f"{i}: {JOINT_NAMES[i]}" for i in range(G1_NUM_MOTOR)],
+        self._duration = FloatSlider(0.5, 10.0, 3.0, step=0.1)
+        self._duration.setMinimumWidth(90)
+        self._duration.floatValueChanged.connect(
+            lambda v: self._dur_lbl.setText(f"{v:.1f} s")
         )
-        self._sin_joint_combo.grid(row=0, column=1, padx=2)
-        self._sin_joint_combo.current(0)
+        toolbar.addWidget(self._duration, 1)
 
-        ttk.Label(sin_left, text="진폭(°):").grid(row=0, column=2, padx=(10, 2))
-        self._sin_amp_var = tk.DoubleVar(value=10.0)
-        sin_amp_scale = ttk.Scale(sin_left, from_=1.0, to=45.0, variable=self._sin_amp_var, orient="horizontal", length=100)
-        sin_amp_scale.grid(row=0, column=3, padx=2)
-        self._sin_amp_label = ttk.Label(sin_left, text="10.0°", width=6)
-        self._sin_amp_label.grid(row=0, column=4, padx=2)
-        sin_amp_scale.bind("<Motion>", lambda _: self._sin_amp_label.config(text=f"{self._sin_amp_var.get():.1f}°"))
+        self._dur_lbl = QLabel("3.0 s")
+        self._dur_lbl.setFixedWidth(48)
+        self._dur_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        toolbar.addWidget(self._dur_lbl)
 
-        ttk.Label(sin_left, text="주파수(Hz):").grid(row=0, column=5, padx=(10, 2))
-        self._sin_freq_var = tk.DoubleVar(value=0.5)
-        sin_freq_scale = ttk.Scale(sin_left, from_=0.1, to=3.0, variable=self._sin_freq_var, orient="horizontal", length=100)
-        sin_freq_scale.grid(row=0, column=6, padx=2)
-        self._sin_freq_label = ttk.Label(sin_left, text="0.5Hz", width=6)
-        self._sin_freq_label.grid(row=0, column=7, padx=2)
-        sin_freq_scale.bind("<Motion>", lambda _: self._sin_freq_label.config(text=f"{self._sin_freq_var.get():.2f}Hz"))
+        root.addLayout(toolbar)
 
-        sin_right = ttk.Frame(sin_bar)
-        sin_right.pack(side="right")
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        for text, slot in (("초기 위치", self._zero_all),
+                           ("전체 적용", self._apply_all),
+                           ("현재값 복사", self._copy_current)):
+            btn = QPushButton(text)
+            btn.clicked.connect(slot)
+            actions.addWidget(btn)
+        actions.addStretch(1)
+        root.addLayout(actions)
 
-        self._sin_start_btn = ttk.Button(sin_right, text="시작", command=self._start_sin)
-        self._sin_start_btn.pack(side="left", padx=2)
-        self._sin_stop_btn = ttk.Button(sin_right, text="정지", command=self._stop_sin)
-        self._sin_stop_btn.pack(side="left", padx=2)
-        ttk.Button(sin_right, text="전체 정지", command=self._stop_all_sin).pack(side="left", padx=2)
+        # ── usage hint ───────────────────────────────────────
+        hint = QLabel(
+            "사용법:  ① 제어 탭에서 '디버그 모드' 전환  →  ② '제어 시작'  →  "
+            "③ 슬라이더로 관절 조작  →  [Go] 또는 '전체 적용'"
+        )
+        hint.setStyleSheet(f"color: {FG_DIM}; font-size: 8pt;")
+        hint.setWordWrap(True)
+        root.addWidget(hint)
 
-        # -- Body-layout joint table --
-        container = ttk.Frame(self)
-        container.pack(fill="both", expand=True)
+        # ── sin motion bar ───────────────────────────────────
+        sin_box = QGroupBox("진자 운동")
+        sin_grid = QGridLayout(sin_box)
+        sin_grid.setContentsMargins(8, 6, 8, 6)
+        sin_grid.setHorizontalSpacing(8)
+        sin_grid.setVerticalSpacing(6)
 
-        canvas = tk.Canvas(container, highlightthickness=0, bg="#1e1e2e")
-        scrollbar = ttk.Scrollbar(container, orient="vertical", command=canvas.yview)
-        self._scroll_frame = ttk.Frame(canvas)
+        joint_caption = QLabel("관절:")
+        joint_caption.setStyleSheet(f"color: {FG_MUTED};")
+        sin_grid.addWidget(joint_caption, 0, 0)
 
-        self._scroll_frame.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=self._scroll_frame, anchor="nw")
-        canvas.configure(yscrollcommand=scrollbar.set)
+        self._sin_joint = QComboBox()
+        self._sin_joint.addItems(
+            [f"{i}: {JOINT_NAMES[i]}" for i in range(G1_NUM_MOTOR)]
+        )
+        sin_grid.addWidget(self._sin_joint, 0, 1, 1, 5)
 
-        canvas.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
+        amp_caption = QLabel("진폭(°):")
+        amp_caption.setStyleSheet(f"color: {FG_MUTED};")
+        sin_grid.addWidget(amp_caption, 1, 0)
 
-        def _on_mousewheel(event):
-            canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+        self._sin_amp = FloatSlider(1, 45, 10.0, step=1.0)
+        self._sin_amp.setMinimumWidth(70)
+        self._sin_amp.floatValueChanged.connect(
+            lambda v: self._sin_amp_lbl.setText(f"{v:.0f}°")
+        )
+        sin_grid.addWidget(self._sin_amp, 1, 1)
 
-        def _on_linux_scroll(event):
-            if event.num == 4:
-                canvas.yview_scroll(-1, "units")
-            elif event.num == 5:
-                canvas.yview_scroll(1, "units")
+        self._sin_amp_lbl = QLabel("10°")
+        self._sin_amp_lbl.setFixedWidth(36)
+        self._sin_amp_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        sin_grid.addWidget(self._sin_amp_lbl, 1, 2)
 
-        canvas.bind_all("<MouseWheel>", _on_mousewheel)
-        canvas.bind_all("<Button-4>", _on_linux_scroll)
-        canvas.bind_all("<Button-5>", _on_linux_scroll)
+        freq_caption = QLabel("Hz:")
+        freq_caption.setStyleSheet(f"color: {FG_MUTED};")
+        sin_grid.addWidget(freq_caption, 1, 3)
 
-        self._build_joint_table()
+        self._sin_freq = FloatSlider(0.1, 3.0, 0.5, step=0.1)
+        self._sin_freq.setMinimumWidth(70)
+        self._sin_freq.floatValueChanged.connect(
+            lambda v: self._sin_freq_lbl.setText(f"{v:.1f}")
+        )
+        sin_grid.addWidget(self._sin_freq, 1, 4)
 
-    # Column definitions: (header, key, width)
-    _MONITOR_COLS = [
-        ("q(°)", "q", 7),
-        ("dq", "dq", 7),
-        ("ddq", "ddq", 7),
-        ("tau", "tau", 7),
-        ("temp", "temp", 5),
-        ("vol", "vol", 5),
-    ]
+        self._sin_freq_lbl = QLabel("0.5")
+        self._sin_freq_lbl.setFixedWidth(30)
+        self._sin_freq_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        sin_grid.addWidget(self._sin_freq_lbl, 1, 5)
 
-    def _build_group(self, parent, group_name, indices):
-        """Build a single joint group panel with full motor state info."""
-        group = ttk.LabelFrame(parent, text=group_name, padding=4)
+        sin_btns = QHBoxLayout()
+        sin_btns.setSpacing(6)
+        for text, slot in (("시작", self._start_sin),
+                           ("정지", self._stop_sin),
+                           ("전체 정지", self._stop_all_sin)):
+            btn = QPushButton(text)
+            btn.clicked.connect(slot)
+            sin_btns.addWidget(btn)
+        sin_btns.addStretch(1)
+        sin_grid.addLayout(sin_btns, 2, 0, 1, 6)
 
-        # Column headers
-        headers = ["관절명"] + [c[0] for c in self._MONITOR_COLS] + ["목표(°)", ""]
-        widths = [13] + [c[2] for c in self._MONITOR_COLS] + [7, 3]
-        for j, (text, w) in enumerate(zip(headers, widths)):
-            anchor = "w" if j == 0 else "e"
-            ttk.Label(group, text=text, width=w, anchor=anchor,
-                      font=("Segoe UI", 8)).grid(row=0, column=j, padx=1)
+        sin_grid.setColumnStretch(1, 1)
+        sin_grid.setColumnStretch(4, 1)
 
-        for r, idx in enumerate(indices, start=1):
-            c = 0
-            name_lbl = ttk.Label(group, text=JOINT_NAMES[idx], width=13, anchor="w",
-                                 font=("Segoe UI", 9))
-            name_lbl.grid(row=r, column=c, padx=1, sticky="w")
-            c += 1
+        root.addWidget(sin_box)
 
-            monitor_labels = {}
-            for _, key, w in self._MONITOR_COLS:
-                lbl = ttk.Label(group, text="---", width=w, anchor="e",
-                                font=("Consolas", 8))
-                lbl.grid(row=r, column=c, padx=1)
-                monitor_labels[key] = lbl
-                c += 1
+        # ── body-part tab notebook ───────────────────────────
+        self._group_tabs = QTabWidget()
+        group_order = [
+            ("왼팔",     JOINT_GROUPS["왼팔"]),
+            ("오른팔",   JOINT_GROUPS["오른팔"]),
+            ("허리",     JOINT_GROUPS["허리"]),
+            ("왼다리",   JOINT_GROUPS["왼다리"]),
+            ("오른다리", JOINT_GROUPS["오른다리"]),
+        ]
+        for tab_name, indices in group_order:
+            self._group_tabs.addTab(self._build_group(indices), f"  {tab_name}  ")
+        root.addWidget(self._group_tabs, 1)
 
-            target_var = tk.StringVar(value="0.0")
-            target_entry = ttk.Entry(group, textvariable=target_var, width=7, justify="right")
-            target_entry.grid(row=r, column=c, padx=1)
-            c += 1
+    def _build_group(self, indices) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(2)
 
-            move_btn = ttk.Button(
-                group, text="Go", width=3,
-                command=lambda i=idx, v=target_var: self._move_single(i, v),
+        # header row
+        hdr = QHBoxLayout()
+        for text, w, align in [
+            ("관절명",       150, Qt.AlignLeft),
+            ("현재(°)",       70, Qt.AlignRight),
+            ("목표 슬라이더", 150, Qt.AlignCenter),
+            ("목표(°)",       70, Qt.AlignRight),
+            ("",              50, Qt.AlignLeft),
+        ]:
+            lbl = QLabel(text)
+            lbl.setFixedWidth(w)
+            lbl.setAlignment(align | Qt.AlignVCenter)
+            lbl.setStyleSheet("font-size: 8pt; font-weight: bold;")
+            hdr.addWidget(lbl)
+        hdr.addStretch(1)
+        layout.addLayout(hdr)
+
+        for idx in indices:
+            lo, hi = _JOINT_RANGE.get(idx, _DEFAULT_RANGE)
+            row = QHBoxLayout()
+
+            name_lbl = QLabel(JOINT_NAMES[idx])
+            name_lbl.setFixedWidth(150)
+            row.addWidget(name_lbl)
+
+            q_lbl = QLabel("---")
+            q_lbl.setFixedWidth(70)
+            q_lbl.setFont(_MONO)
+            q_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            row.addWidget(q_lbl)
+
+            slider = FloatSlider(lo, hi, 0.0, step=0.5)
+            slider.setFixedWidth(150)
+            row.addWidget(slider)
+
+            val_lbl = QLabel("+0.0°")
+            val_lbl.setFixedWidth(70)
+            val_lbl.setFont(_MONO)
+            val_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            row.addWidget(val_lbl)
+
+            slider.floatValueChanged.connect(
+                lambda v, i=idx, l=val_lbl: self._on_target_changed(i, v, l)
             )
-            move_btn.grid(row=r, column=c, padx=1)
+
+            go_btn = QPushButton("Go")
+            go_btn.setFixedWidth(50)
+            go_btn.clicked.connect(lambda _c, i=idx: self._move_single(i))
+            row.addWidget(go_btn)
+
+            row.addStretch(1)
+            layout.addLayout(row)
 
             self._joint_widgets[idx] = {
-                "monitors": monitor_labels,
-                "target_var": target_var,
-                "entry": target_entry,
-                "btn": move_btn,
+                "q_lbl": q_lbl,
+                "slider": slider,
+                "val_lbl": val_lbl,
+                "go_btn": go_btn,
             }
 
-        return group
+        layout.addStretch(1)
 
-    def _build_joint_table(self):
-        frame = self._scroll_frame
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(page)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        return scroll
 
-        # Row 0: Arms  (Right | Left) — from robot's perspective
-        arm_row = ttk.Frame(frame)
-        arm_row.pack(fill="x", pady=(4, 2))
-        right_arm = self._build_group(arm_row, "오른팔", JOINT_GROUPS["오른팔"])
-        right_arm.pack(side="left", fill="both", expand=True, padx=(0, 4))
-        left_arm = self._build_group(arm_row, "왼팔", JOINT_GROUPS["왼팔"])
-        left_arm.pack(side="left", fill="both", expand=True)
+    def _on_target_changed(self, idx, deg, val_lbl):
+        val_lbl.setText(f"{deg:+.1f}°")
+        if self._svc.preview_joints is None:
+            self._svc.preview_joints = {}
+        self._svc.preview_joints[idx] = math.radians(deg)
 
-        # Row 1: Waist (center)
-        waist_row = ttk.Frame(frame)
-        waist_row.pack(fill="x", pady=2)
-        # spacer left
-        ttk.Frame(waist_row).pack(side="left", fill="both", expand=True)
-        waist = self._build_group(waist_row, "허리", JOINT_GROUPS["허리"])
-        waist.pack(side="left", padx=4)
-        # spacer right
-        ttk.Frame(waist_row).pack(side="left", fill="both", expand=True)
-
-        # Row 2: Legs  (Right | Left)
-        leg_row = ttk.Frame(frame)
-        leg_row.pack(fill="x", pady=(2, 4))
-        right_leg = self._build_group(leg_row, "오른다리", JOINT_GROUPS["오른다리"])
-        right_leg.pack(side="left", fill="both", expand=True, padx=(0, 4))
-        left_leg = self._build_group(leg_row, "왼다리", JOINT_GROUPS["왼다리"])
-        left_leg.pack(side="left", fill="both", expand=True)
-
-    # -- Polling --
+    # ── poll ─────────────────────────────────────────────────
 
     def _poll_state(self):
         ls = self._svc.low_state
         if ls is not None:
-            for idx in range(G1_NUM_MOTOR):
-                w = self._joint_widgets.get(idx)
-                if w is None:
-                    continue
-                m = ls.motor_state[idx]
-                mon = w["monitors"]
-                mon["q"].config(text=f"{math.degrees(m.q):+.1f}")
-                mon["dq"].config(text=f"{m.dq:+.2f}")
-                mon["ddq"].config(text=f"{m.ddq:+.1f}")
-                mon["tau"].config(text=f"{m.tau_est:+.2f}")
-                mon["temp"].config(text=f"{m.temperature[0]}")
-                mon["vol"].config(text=f"{m.vol:.1f}")
+            for idx, w in self._joint_widgets.items():
+                deg = math.degrees(ls.motor_state[idx].q)
+                w["q_lbl"].setText(f"{deg:+.1f}°")
 
-        # Sync UI if control was stopped externally (e.g. AI mode switch)
-        if self._control_active and self._svc._control_thread is None:
+        # The loop may still be running after an E-STOP, but as a pure damper —
+        # that is not position control, so show it as stopped.
+        if self._control_active and (self._svc._control_thread is None
+                                     or self._svc._damping):
             self._control_active = False
-            self._ctrl_btn.config(text="제어 시작")
+            self._svc.preview_joints = None
+            self._ctrl_btn.setText("▶  제어 시작")
 
-        # Enable/disable controls based on control state
-        state = "normal" if self._control_active else "disabled"
-        for idx, w in self._joint_widgets.items():
-            w["entry"].config(state=state)
-            w["btn"].config(state=state)
+        if self._widgets_enabled != self._control_active:
+            self._widgets_enabled = self._control_active
+            for w in self._joint_widgets.values():
+                w["slider"].setEnabled(self._control_active)
+                w["go_btn"].setEnabled(self._control_active)
 
-        self.after(200, self._poll_state)
-
-    # -- Control toggle --
+    # ── control toggle ───────────────────────────────────────
 
     def _toggle_control(self):
         if not self._control_active:
             mode = self._svc.check_mode()
             if mode:
-                messagebox.showwarning(
-                    "모드 확인",
-                    f"현재 '{mode}' 모드입니다.\n관절 제어는 디버그 모드에서만 가능합니다.\n먼저 디버그 모드로 전환하세요."
+                QMessageBox.warning(
+                    self, "모드 확인",
+                    f"현재 '{mode}' 모드입니다.\n"
+                    "관절 제어는 디버그 모드에서만 가능합니다.\n"
+                    "제어 탭 → '디버그 모드' 버튼을 먼저 누르세요.",
                 )
                 return
-
-            ok = messagebox.askyesno(
-                "관절 제어 시작",
+            ok = QMessageBox.question(
+                self, "관절 제어 시작",
                 "저수준 관절 제어를 시작합니다.\n"
-                "크레인이 체결되어 있는지 확인하세요.\n\n시작하시겠습니까?"
+                "⚠ 크레인/안전장치가 체결되어 있는지 확인하세요.\n\n계속할까요?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
             )
-            if not ok:
+            if ok != QMessageBox.Yes:
                 return
-
-            self._ctrl_btn.config(state="disabled", text="시작 중...")
+            self._ctrl_btn.setEnabled(False)
+            self._ctrl_btn.setText("시작 중...")
             threading.Thread(target=self._do_start_control, daemon=True).start()
         else:
+            logutil.log("ui", "joint control: stop requested")
             self._svc.stop_joint_control()
+            self._svc.preview_joints = None
             self._control_active = False
-            self._ctrl_btn.config(text="제어 시작")
+            self._ctrl_btn.setText("▶  제어 시작")
 
     def _do_start_control(self):
-        self._svc.start_joint_control()
-        success = self._svc._control_thread is not None
-        self.after(0, lambda: self._on_control_started(success))
+        logutil.log("ui", "joint control: start requested")
+        logutil.guard("joint", self._svc.start_joint_control)
+        self._controlStarted.emit(self._svc._control_thread is not None)
 
     def _on_control_started(self, success):
+        self._ctrl_btn.setEnabled(True)
         if success:
             self._control_active = True
-            self._ctrl_btn.config(state="normal", text="제어 중지")
+            self._ctrl_btn.setText("■  제어 중지")
             self._fill_initial_targets()
         else:
-            self._ctrl_btn.config(state="normal", text="제어 시작")
+            self._ctrl_btn.setText("▶  제어 시작")
 
     def _fill_initial_targets(self):
-        initial = getattr(self._svc, '_joint_initial', None)
+        initial = getattr(self._svc, "_joint_initial", None)
         if initial is None:
             return
         for idx, w in self._joint_widgets.items():
             deg = math.degrees(initial[idx])
-            w["target_var"].set(f"{deg:.1f}")
+            lo, hi = _JOINT_RANGE.get(idx, _DEFAULT_RANGE)
+            w["slider"].setFloatValue(max(lo, min(hi, deg)))
 
-    # -- Actions --
+    # ── actions ──────────────────────────────────────────────
 
-    def _move_single(self, joint_idx, target_var):
-        try:
-            deg = float(target_var.get())
-        except ValueError:
-            messagebox.showwarning("입력 오류", "유효한 각도(숫자)를 입력하세요.")
-            return
-        duration = self._duration_var.get()
-        self._svc.set_joint_target(joint_idx, deg, duration)
+    def _target_deg(self, idx) -> float:
+        return self._joint_widgets[idx]["slider"].floatValue()
+
+    def _move_single(self, joint_idx):
+        self._svc.set_joint_target(joint_idx, self._target_deg(joint_idx),
+                                   self._duration.floatValue())
+        preview = self._svc.preview_joints
+        if preview and joint_idx in preview:
+            del preview[joint_idx]
+        if preview is not None and len(preview) == 0:
+            self._svc.preview_joints = None
 
     def _apply_all(self):
         if not self._control_active:
-            messagebox.showinfo("알림", "먼저 '제어 시작' 버튼을 눌러주세요.")
+            QMessageBox.information(self, "알림", "먼저 '제어 시작'을 누르세요.")
             return
-        duration = self._duration_var.get()
-        targets = {}
-        for idx, w in self._joint_widgets.items():
-            try:
-                deg = float(w["target_var"].get())
-                targets[idx] = deg
-            except ValueError:
-                continue
-        if targets:
-            self._svc.set_all_joint_targets(targets, duration)
+        duration = self._duration.floatValue()
+        targets = {i: self._target_deg(i) for i in self._joint_widgets}
+        self._svc.set_all_joint_targets(targets, duration)
+        self._svc.preview_joints = None
 
     def _copy_current(self):
         ls = self._svc.low_state
@@ -309,42 +371,50 @@ class JointControlPanel(ttk.LabelFrame):
             return
         for idx, w in self._joint_widgets.items():
             deg = math.degrees(ls.motor_state[idx].q)
-            w["target_var"].set(f"{deg:.1f}")
+            lo, hi = _JOINT_RANGE.get(idx, _DEFAULT_RANGE)
+            w["slider"].setFloatValue(max(lo, min(hi, deg)))
 
     def _zero_all(self):
         if not self._control_active:
-            messagebox.showinfo("알림", "먼저 '제어 시작' 버튼을 눌러주세요.")
+            QMessageBox.information(self, "알림", "먼저 '제어 시작'을 누르세요.")
             return
-        initial = getattr(self._svc, '_joint_initial', None)
+        initial = getattr(self._svc, "_joint_initial", None)
         if initial is None:
             return
-        ok = messagebox.askyesno("초기 포지션", "모든 관절을 초기 위치로 이동합니다.\n계속하시겠습니까?")
-        if not ok:
+        ok = QMessageBox.question(
+            self, "초기 위치",
+            "모든 관절을 초기 위치로 이동합니다.\n계속할까요?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if ok != QMessageBox.Yes:
             return
-        duration = self._duration_var.get()
-        targets = {i: math.degrees(initial[i]) for i in range(G1_NUM_MOTOR)}
+        duration = self._duration.floatValue()
+        targets = {}
+        for i in range(G1_NUM_MOTOR):
+            deg = math.degrees(initial[i])
+            lo, hi = _JOINT_RANGE.get(i, _DEFAULT_RANGE)
+            deg = max(lo, min(hi, deg))
+            targets[i] = deg
+            if i in self._joint_widgets:
+                self._joint_widgets[i]["slider"].setFloatValue(deg)
         self._svc.set_all_joint_targets(targets, duration)
-        for idx, w in self._joint_widgets.items():
-            w["target_var"].set(f"{targets[idx]:.1f}")
 
-    # -- Sin motion actions --
+    # ── sin motion ───────────────────────────────────────────
 
-    def _get_sin_joint_idx(self) -> int:
-        text = self._sin_joint_var.get()
-        return int(text.split(":")[0])
+    def _get_sin_idx(self) -> int:
+        text = self._sin_joint.currentText()
+        return int(text.split(":")[0]) if text else 0
 
     def _start_sin(self):
         if not self._control_active:
-            messagebox.showinfo("알림", "먼저 '제어 시작' 버튼을 눌러주세요.")
+            QMessageBox.information(self, "알림", "먼저 '제어 시작'을 누르세요.")
             return
-        idx = self._get_sin_joint_idx()
-        amp = self._sin_amp_var.get()
-        freq = self._sin_freq_var.get()
-        self._svc.start_sin_motion(idx, amp, freq)
+        self._svc.start_sin_motion(self._get_sin_idx(),
+                                   self._sin_amp.floatValue(),
+                                   self._sin_freq.floatValue())
 
     def _stop_sin(self):
-        idx = self._get_sin_joint_idx()
-        self._svc.stop_sin_motion(idx)
+        self._svc.stop_sin_motion(self._get_sin_idx())
 
     def _stop_all_sin(self):
         self._svc.stop_all_sin_motion()

@@ -5,8 +5,13 @@ Shown at app startup before the main control panel.
 
 import os
 import json
-import tkinter as tk
-from tkinter import ttk, messagebox
+
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QSpinBox,
+    QPushButton, QGroupBox, QMessageBox, QApplication,
+)
+
 import psutil
 
 CONFIG_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config.json")
@@ -22,8 +27,10 @@ def _load_config() -> dict:
 
 def _save_config(data: dict):
     try:
+        existing = _load_config()
+        existing.update(data)
         with open(CONFIG_PATH, "w") as f:
-            json.dump(data, f, indent=2)
+            json.dump(existing, f, indent=2)
     except OSError:
         pass
 
@@ -41,15 +48,14 @@ def _get_interfaces() -> dict:
     return result
 
 
-class ConnectionFrame(ttk.Frame):
-    def __init__(self, parent, on_connect, on_skip=None):
+class ConnectionFrame(QWidget):
+    def __init__(self, parent=None, on_connect=None, on_skip=None):
         """
         Args:
-            parent: tk root or parent widget
-            on_connect: callback(interface: str, domain_id: int) called on successful connect
+            on_connect: callback(interface: str, domain_id: int) called on connect
             on_skip: callback() called when user skips connection (debug mode)
         """
-        super().__init__(parent, padding=20)
+        super().__init__(parent)
         self._on_connect = on_connect
         self._on_skip = on_skip
         self._interfaces = _get_interfaces()
@@ -58,85 +64,125 @@ class ConnectionFrame(ttk.Frame):
         self._build_ui()
 
     def _build_ui(self):
-        title = ttk.Label(self, text="G1 Controller - 연결 설정", font=("", 16, "bold"))
-        title.pack(pady=(0, 20))
+        # Outer layout only centres the card; the card itself keeps a fixed
+        # width so the widgets do not stretch across the whole window.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(20, 20, 20, 20)
+        outer.addStretch(1)
+
+        card_row = QHBoxLayout()
+        card_row.addStretch(1)
+
+        card = QWidget()
+        card.setFixedWidth(460)
+        card_row.addWidget(card)
+
+        card_row.addStretch(1)
+        outer.addLayout(card_row)
+        outer.addStretch(1)
+
+        root = QVBoxLayout(card)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(10)
+
+        title = QLabel("G1 Controller - 연결 설정")
+        title.setProperty("cls", "title")
+        title.setAlignment(Qt.AlignCenter)
+        root.addWidget(title)
+        root.addSpacing(10)
 
         # -- Network interface --
-        if_frame = ttk.LabelFrame(self, text="네트워크 인터페이스", padding=10)
-        if_frame.pack(fill="x", pady=(0, 10))
+        if_box = QGroupBox("네트워크 인터페이스")
+        if_layout = QHBoxLayout(if_box)
 
-        self._if_var = tk.StringVar()
+        self._if_combo = QComboBox()
+        self._if_combo.setEditable(True)
+        self._if_combo.setMinimumWidth(170)
         if_names = list(self._interfaces.keys())
+        self._if_combo.addItems(if_names)
+
         saved_if = self._config.get("interface", "")
         if saved_if and saved_if in if_names:
-            self._if_var.set(saved_if)
+            self._if_combo.setCurrentText(saved_if)
         elif if_names:
-            self._if_var.set(if_names[0])
+            self._if_combo.setCurrentIndex(0)
 
-        self._if_combo = ttk.Combobox(if_frame, textvariable=self._if_var, values=if_names, width=25)
-        self._if_combo.pack(side="left", padx=(0, 10))
-        self._if_combo.bind("<<ComboboxSelected>>", self._on_if_changed)
-        self._if_combo.bind("<KeyRelease>", self._on_if_changed)
+        self._if_combo.currentTextChanged.connect(self._update_ip_display)
+        if_layout.addWidget(self._if_combo)
 
-        self._ip_label = ttk.Label(if_frame, text="", foreground="gray")
-        self._ip_label.pack(side="left")
+        self._ip_label = QLabel("")
+        self._ip_label.setProperty("cls", "dim")
+        if_layout.addWidget(self._ip_label)
+        if_layout.addStretch(1)
 
+        root.addWidget(if_box)
         self._update_ip_display()
 
         # -- ROS_DOMAIN_ID --
-        domain_frame = ttk.LabelFrame(self, text="ROS_DOMAIN_ID", padding=10)
-        domain_frame.pack(fill="x", pady=(0, 10))
+        domain_box = QGroupBox("ROS_DOMAIN_ID")
+        domain_layout = QHBoxLayout(domain_box)
 
         current_domain = os.environ.get("ROS_DOMAIN_ID", "0")
         saved_domain = self._config.get("domain_id", current_domain)
 
-        self._domain_var = tk.IntVar(value=int(saved_domain))
-        self._domain_spin = ttk.Spinbox(
-            domain_frame, from_=0, to=232, textvariable=self._domain_var, width=6
-        )
-        self._domain_spin.pack(side="left", padx=(0, 10))
+        self._domain_spin = QSpinBox()
+        self._domain_spin.setRange(0, 232)
+        self._domain_spin.setValue(int(saved_domain))
+        self._domain_spin.setFixedWidth(80)
+        domain_layout.addWidget(self._domain_spin)
 
-        self._domain_info = ttk.Label(
-            domain_frame, text=f"(현재 환경변수: {current_domain})", foreground="gray"
-        )
-        self._domain_info.pack(side="left")
+        info = QLabel(f"(현재 환경변수: {current_domain})")
+        info.setProperty("cls", "dim")
+        domain_layout.addWidget(info)
+        domain_layout.addStretch(1)
+
+        root.addWidget(domain_box)
 
         # -- Connect buttons --
-        btn_frame = ttk.Frame(self)
-        btn_frame.pack(pady=20)
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
 
-        self._connect_btn = ttk.Button(btn_frame, text="연결", command=self._do_connect)
-        self._connect_btn.pack(side="left", padx=(0, 10))
+        self._connect_btn = QPushButton("연결")
+        self._connect_btn.setProperty("cls", "accent")
+        self._connect_btn.clicked.connect(self._do_connect)
+        btn_row.addWidget(self._connect_btn)
 
-        self._skip_btn = ttk.Button(btn_frame, text="연결 건너뛰기", command=self._do_skip)
-        self._skip_btn.pack(side="left")
+        self._skip_btn = QPushButton("연결 건너뛰기")
+        self._skip_btn.clicked.connect(self._do_skip)
+        btn_row.addWidget(self._skip_btn)
 
-    def _on_if_changed(self, _event=None):
-        self._update_ip_display()
+        btn_row.addStretch(1)
+        root.addSpacing(10)
+        root.addLayout(btn_row)
 
-    def _update_ip_display(self):
-        name = self._if_var.get()
+    def _update_ip_display(self, *_):
+        name = self._if_combo.currentText()
         ip = self._interfaces.get(name, "")
-        self._ip_label.config(text=f"IP: {ip}" if ip else "")
+        self._ip_label.setText(f"IP: {ip}" if ip else "")
+
+    def reset_connect_button(self):
+        self._connect_btn.setEnabled(True)
+        self._connect_btn.setText("연결")
 
     def _do_connect(self):
-        interface = self._if_var.get().strip()
+        interface = self._if_combo.currentText().strip()
         if not interface:
-            messagebox.showwarning("경고", "네트워크 인터페이스를 선택하세요.")
+            QMessageBox.warning(self, "경고", "네트워크 인터페이스를 선택하세요.")
             return
 
-        domain_id = self._domain_var.get()
-
+        domain_id = self._domain_spin.value()
         _save_config({"interface": interface, "domain_id": domain_id})
 
-        self._connect_btn.config(state="disabled", text="연결 중...")
-        self.update_idletasks()
+        self._connect_btn.setEnabled(False)
+        self._connect_btn.setText("연결 중...")
+        QApplication.processEvents()
 
         try:
-            self._on_connect(interface, domain_id)
+            if self._on_connect:
+                self._on_connect(interface, domain_id)
         except Exception as e:
-            messagebox.showerror("연결 실패", str(e))
-            self._connect_btn.config(state="normal", text="연결")
+            QMessageBox.critical(self, "연결 실패", str(e))
+            self.reset_connect_button()
 
     def _do_skip(self):
         if self._on_skip:

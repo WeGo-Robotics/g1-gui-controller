@@ -1,0 +1,306 @@
+syntax = "proto3";
+
+package humanoid.v1;
+
+// ============================================================================
+// Humanoid Controller gRPC contract
+//   - C++ backend (unitree_sdk2)  = server
+//   - Electron/React renderer       = client (via Connect-RPC or Node relay)
+//
+// Two RPC kinds:
+//   - Commands     : unary RPCs (request/response)
+//   - Telemetry    : server-streaming RPCs (backend -> UI push)
+//
+// Multi-humanoid: robot-specific shape lives in RobotProfile, not hardcoded.
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// Common
+// ----------------------------------------------------------------------------
+
+message Empty {}
+
+// Generic ack for fire-and-forget-ish commands.
+message Ack {
+  bool ok = 1;
+  string message = 2;   // human-readable detail / error text
+}
+
+enum RobotMode {
+  ROBOT_MODE_UNSPECIFIED = 0;
+  ROBOT_MODE_AI = 1;       // balance/AI controller active
+  ROBOT_MODE_DEBUG = 2;    // released, low-level control allowed
+}
+
+// ----------------------------------------------------------------------------
+// Robot profile (multi-humanoid abstraction)
+// ----------------------------------------------------------------------------
+
+message JointSpec {
+  uint32 index = 1;
+  string name = 2;          // e.g. "LeftHipPitch"
+  string group = 3;         // e.g. "left_leg" / "왼다리"
+  double range_min_deg = 4; // safe slider lower bound
+  double range_max_deg = 5; // safe slider upper bound
+  double kp = 6;            // PD gain
+  double kd = 7;
+}
+
+message JointGroup {
+  string key = 1;           // "left_arm"
+  string label = 2;         // display name (localized)
+  repeated uint32 joint_indices = 3;
+}
+
+message ArmActionSpec {
+  string key = 1;           // SDK action key, e.g. "shake hand"
+  string label = 2;         // display label
+  bool auto_release = 3;    // auto "release arm" after N seconds
+}
+
+message FsmMode {
+  string key = 1;           // "ready" | "walk" | ...
+  string label = 2;
+  int32 fsm_id = 3;         // e.g. 4 ready, 501 walk
+}
+
+message DdsTopics {
+  string low_state = 1;        // e.g. "rt/lowstate"
+  string low_cmd = 2;          // e.g. "rt/lowcmd"
+  string sport_state = 3;      // e.g. "rt/lf/sportmodestate"
+}
+
+message Capabilities {
+  bool audio = 1;
+  bool led = 2;
+  bool tts = 3;
+  bool camera = 4;
+  bool viewer_3d = 5;
+}
+
+// Full description of one humanoid model. Drives UI + backend config.
+message RobotProfile {
+  string robot_id = 1;          // "g1"
+  string display_name = 2;      // "Unitree G1"
+  uint32 motor_count = 3;       // e.g. 29
+  repeated JointSpec joints = 4;
+  repeated JointGroup groups = 5;
+  repeated ArmActionSpec arm_actions = 6;
+  repeated FsmMode fsm_modes = 7;
+  DdsTopics topics = 8;
+  Capabilities capabilities = 9;
+  string viewer_model_uri = 10; // MuJoCo XML / glTF asset path
+  double stand_height_m = 11;   // default pelvis height
+}
+
+message ListRobotsResponse {
+  repeated RobotProfile robots = 1;   // all humanoids supported by the SDK build
+}
+
+message GetProfileRequest {
+  string robot_id = 1;
+}
+
+// ----------------------------------------------------------------------------
+// Connection / setup
+// ----------------------------------------------------------------------------
+
+message NetInterface {
+  string name = 1;     // "enp3s0"
+  string ip = 2;       // "192.168.123.x" or "N/A"
+}
+
+message GetInterfacesResponse {
+  repeated NetInterface interfaces = 1;
+}
+
+message ConnectRequest {
+  string robot_id = 1;       // selected humanoid; empty = auto-detect
+  string interface = 2;      // network interface name
+  uint32 domain_id = 3;      // ROS_DOMAIN_ID (0..232)
+}
+
+message ConnectResponse {
+  bool ok = 1;
+  string message = 2;
+  RobotProfile profile = 3;  // resolved profile (after auto-detect if used)
+}
+
+message AppConfig {
+  string robot_id = 1;
+  string interface = 2;
+  uint32 domain_id = 3;
+  string cam_zmq_host = 4;
+  uint32 cam_zmq_port = 5;
+}
+
+// ----------------------------------------------------------------------------
+// Mode
+// ----------------------------------------------------------------------------
+
+enum ModeCommand {
+  MODE_COMMAND_UNSPECIFIED = 0;
+  MODE_COMMAND_READY = 1;        // set_mode_normal -> FSM ready
+  MODE_COMMAND_WALK = 2;         // set_mode_walk
+  MODE_COMMAND_DEBUG = 3;        // set_mode_debug (release)
+  MODE_COMMAND_AI = 4;           // set_mode_ai
+  MODE_COMMAND_ZERO_TORQUE = 5;  // zero_torque
+}
+
+message SetModeRequest {
+  ModeCommand command = 1;
+}
+
+// ----------------------------------------------------------------------------
+// Locomotion
+// ----------------------------------------------------------------------------
+
+message MoveRequest {
+  double vx = 1;   // forward
+  double vy = 2;   // lateral
+  double vz = 3;   // yaw rate
+}
+
+// ----------------------------------------------------------------------------
+// Arm actions
+// ----------------------------------------------------------------------------
+
+message ArmActionRequest {
+  string action_key = 1;     // matches ArmActionSpec.key
+  bool auto_release = 2;
+}
+
+// ----------------------------------------------------------------------------
+// Audio / LED
+// ----------------------------------------------------------------------------
+
+message SetVolumeRequest { uint32 volume = 1; }   // 0..100
+message TtsRequest { string text = 1; string lang = 2; }  // lang default "ko"
+message LedRequest { uint32 r = 1; uint32 g = 2; uint32 b = 3; }
+
+// ----------------------------------------------------------------------------
+// Joint control (debug only)
+// ----------------------------------------------------------------------------
+
+message JointTarget {
+  uint32 joint_index = 1;
+  double target_deg = 2;
+}
+
+message SetJointTargetRequest {
+  JointTarget target = 1;
+  double duration_s = 2;     // interpolation time
+}
+
+message SetAllJointTargetsRequest {
+  repeated JointTarget targets = 1;
+  double duration_s = 2;
+}
+
+message SinMotionRequest {
+  uint32 joint_index = 1;
+  double amplitude_deg = 2;
+  double frequency_hz = 3;
+}
+
+message StopSinRequest {
+  uint32 joint_index = 1;    // ignored if stop_all = true
+  bool stop_all = 2;
+}
+
+// NOTE: 3D preview is renderer-local (three.js). No preview RPC — slider drag
+// renders immediately in the browser; only Go/apply sends SetJointTarget(s).
+
+// ----------------------------------------------------------------------------
+// Telemetry payloads (server-streaming)
+// ----------------------------------------------------------------------------
+
+message Vec3 { double x = 1; double y = 2; double z = 3; }
+
+message MotorState {
+  uint32 index = 1;
+  double q = 2;       // position (rad)
+  double dq = 3;      // velocity (rad/s)
+  double tau = 4;     // torque estimate
+}
+
+message LowStateMsg {
+  repeated MotorState motors = 1;
+  Vec3 rpy = 2;          // IMU roll/pitch/yaw (rad)
+  uint32 mode_machine = 3;
+  int64 ts_ms = 4;
+}
+
+message SportStateMsg {
+  Vec3 position = 1;     // odometry pelvis position
+  Vec3 velocity = 2;
+  int64 ts_ms = 3;
+}
+
+message ModeStatusMsg {
+  RobotMode mode = 1;
+  string raw_name = 2;   // SDK mode name ("ai"/"") for fidelity
+  int64 ts_ms = 3;
+}
+
+message LogMsg {
+  string text = 1;
+  int64 ts_ms = 2;
+}
+
+// Stream subscription tuning (optional fps cap per topic).
+message TelemetryRequest {
+  uint32 max_fps = 1;    // 0 = backend default
+}
+
+// ----------------------------------------------------------------------------
+// Service
+// ----------------------------------------------------------------------------
+
+service HumanoidController {
+  // -- discovery / profile --
+  rpc ListRobots(Empty) returns (ListRobotsResponse);
+  rpc GetProfile(GetProfileRequest) returns (RobotProfile);
+
+  // -- connection / config --
+  rpc GetInterfaces(Empty) returns (GetInterfacesResponse);
+  rpc Connect(ConnectRequest) returns (ConnectResponse);
+  rpc Disconnect(Empty) returns (Ack);
+  rpc GetConfig(Empty) returns (AppConfig);
+  rpc SetConfig(AppConfig) returns (Ack);
+
+  // -- mode --
+  rpc SetMode(SetModeRequest) returns (Ack);
+
+  // -- locomotion --
+  rpc Move(MoveRequest) returns (Ack);
+
+  // -- arm actions --
+  rpc ArmAction(ArmActionRequest) returns (Ack);
+
+  // -- audio / led --
+  rpc SetVolume(SetVolumeRequest) returns (Ack);
+  rpc GetVolume(Empty) returns (SetVolumeRequest);
+  rpc Tts(TtsRequest) returns (Ack);
+  rpc LedControl(LedRequest) returns (Ack);
+
+  // -- joint control (debug) --
+  rpc StartJointControl(Empty) returns (Ack);
+  rpc StopJointControl(Empty) returns (Ack);
+  rpc SetJointTarget(SetJointTargetRequest) returns (Ack);
+  rpc SetAllJointTargets(SetAllJointTargetsRequest) returns (Ack);
+  rpc CopyCurrentToHold(Empty) returns (Ack);
+  rpc StartSinMotion(SinMotionRequest) returns (Ack);
+  rpc StopSinMotion(StopSinRequest) returns (Ack);
+
+  // -- safety --
+  rpc EmergencyStop(Empty) returns (Ack);
+
+  // -- telemetry (server-streaming push) --
+  rpc StreamLowState(TelemetryRequest) returns (stream LowStateMsg);
+  rpc StreamSportState(TelemetryRequest) returns (stream SportStateMsg);
+  rpc StreamMode(Empty) returns (stream ModeStatusMsg);
+  rpc StreamLog(Empty) returns (stream LogMsg);
+  // NOTE: camera bypasses gRPC via direct ZMQ (Node main process).
+  // NOTE: 3D viewer is client-side three.js — fed by StreamLowState/StreamSportState, no viewer stream.
+}

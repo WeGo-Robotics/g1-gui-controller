@@ -26,3 +26,9 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local archives / screenshots
+*.zip
+gui/*.png
+monitoring/logs/
+gui/logs/

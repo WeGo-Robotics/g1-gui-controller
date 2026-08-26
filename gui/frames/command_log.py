@@ -2,44 +2,48 @@
 Command Log Panel - Timestamped log of all commands sent to G1.
 """
 
-import tkinter as tk
-from tkinter import ttk
 from datetime import datetime
 
+from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtGui import QFont
+from PyQt5.QtWidgets import QHBoxLayout, QPushButton, QTextEdit
+
 from ..g1_service import G1Service
+from .qt_common import Card
 
 
-class CommandLog(ttk.LabelFrame):
-    def __init__(self, parent):
-        super().__init__(parent, text="명령 로그", padding=5)
+class CommandLog(Card):
+    # G1Service logs from worker threads — route through a signal so the
+    # QTextEdit is only ever touched on the GUI thread.
+    _logged = pyqtSignal(str)
+
+    def __init__(self, parent=None):
+        super().__init__("명령 로그", parent)
         self._svc = G1Service()
         self._build_ui()
+        self._logged.connect(self._append_gui)
         self._svc.on_log = self.append
 
     def _build_ui(self):
-        self._text = tk.Text(self, height=8, width=40, font=("Consolas", 9), state="disabled",
-                             bg="#2a2a3d", fg="#cdd6f4", insertbackground="#cdd6f4",
-                             selectbackground="#89b4fa", selectforeground="#1e1e2e",
-                             highlightthickness=0, borderwidth=0)
-        scrollbar = ttk.Scrollbar(self, orient="vertical", command=self._text.yview)
-        self._text.configure(yscrollcommand=scrollbar.set)
+        self._text = QTextEdit()
+        self._text.setReadOnly(True)
+        self._text.setFont(QFont("Monospace", 9))
+        self._text.setMinimumHeight(150)
+        self.addWidget(self._text, 1)
 
-        self._text.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
-
-        btn_frame = ttk.Frame(self)
-        btn_frame.pack(side="bottom", fill="x")
-        ttk.Button(btn_frame, text="지우기", command=self._clear).pack(side="right")
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
+        clear_btn = QPushButton("지우기")
+        clear_btn.clicked.connect(self._text.clear)
+        btn_row.addWidget(clear_btn)
+        self.addLayout(btn_row)
 
     def append(self, msg: str):
-        ts = datetime.now().strftime("%H:%M:%S")
-        line = f"[{ts}] {msg}\n"
-        self._text.config(state="normal")
-        self._text.insert("end", line)
-        self._text.see("end")
-        self._text.config(state="disabled")
+        """Thread-safe: callable from any thread."""
+        self._logged.emit(msg)
 
-    def _clear(self):
-        self._text.config(state="normal")
-        self._text.delete("1.0", "end")
-        self._text.config(state="disabled")
+    def _append_gui(self, msg: str):
+        ts = datetime.now().strftime("%H:%M:%S")
+        self._text.append(f"[{ts}] {msg}")
+        sb = self._text.verticalScrollBar()
+        sb.setValue(sb.maximum())

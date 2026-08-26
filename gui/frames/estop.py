@@ -3,30 +3,36 @@ E-Stop Button - Always visible emergency stop.
 Works in any mode: stops joint control loop, sin motions, and damps all motors.
 """
 
-import threading
-import tkinter as tk
+from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QCursor
+from PyQt5.QtWidgets import QPushButton
 
 from ..g1_service import G1Service
+from .. import logutil
+
+_STYLE = """
+QPushButton {
+    background-color: #cc0000;
+    color: white;
+    font-size: 14pt;
+    font-weight: bold;
+    border: none;
+    border-radius: 4px;
+    padding: 6px 18px;
+}
+QPushButton:hover  { background-color: #ff0000; }
+QPushButton:pressed{ background-color: #990000; }
+"""
 
 
-class EStopButton(tk.Button):
-    def __init__(self, parent):
-        super().__init__(
-            parent,
-            text="E-STOP",
-            bg="#cc0000",
-            fg="white",
-            activebackground="#ff0000",
-            activeforeground="white",
-            font=("Segoe UI", 14, "bold"),
-            relief="flat",
-            bd=0,
-            padx=18,
-            pady=6,
-            cursor="hand2",
-            command=self._estop,
-        )
+class EStopButton(QPushButton):
+    def __init__(self, parent=None):
+        super().__init__("E-STOP", parent)
         self._svc = G1Service()
+        self.setStyleSheet(_STYLE)
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.clicked.connect(self._estop)
 
     def _estop(self):
-        threading.Thread(target=self._svc.emergency_stop, daemon=True).start()
+        logutil.log("ui", "E-STOP button clicked")
+        logutil.run_guarded("estop", self._svc.emergency_stop)

@@ -1,0 +1,19 @@
+version: v2
+plugins:
+  # ---- C++ backend (unitree_sdk2) ----
+  - protoc_builtin: cpp
+    out: ../backend/gen
+  - protoc_builtin: grpc
+    out: ../backend/gen
+    strategy: all
+    # requires grpc_cpp_plugin on PATH
+
+  # ---- TypeScript renderer (Connect-RPC) ----
+  - remote: buf.build/connectrpc/es
+    out: ../frontend/src/gen
+    opt:
+      - target=ts
+  - remote: buf.build/bufbuild/es
+    out: ../frontend/src/gen
+    opt:
+      - target=ts

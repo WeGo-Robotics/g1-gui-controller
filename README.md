@@ -72,13 +72,13 @@ pip install -e .
 ### 2. 의존성 설치
 
 ```bash
-pip install -r ~/g1_ws/src/g1/gui/requirements.txt
+pip install -r ~/g1/gui/requirements.txt
 ```
 
 ### 3. 실행
 
 ```bash
-python3 ~/g1_ws/src/g1/gui/main.py
+python3 ~/g1/gui/main.py
 ```
 
 ---
@@ -148,11 +148,13 @@ python3 ~/g1_ws/src/g1/gui/main.py
 센서 모니터의 카메라 피드를 사용하려면 G1 로봇에 SSH 접속 후 퍼블리셔를 먼저 실행해야 합니다.
 
 ```bash
+scp camera/cam_pub.py unitree@192.168.123.164:경로
+
 # G1 로봇에 SSH 접속
 ssh unitree@192.168.123.164
 
 # 카메라 퍼블리셔 실행
-cd test_ws/camera
+cd 경로
 python cam_pub.py
 ```
 

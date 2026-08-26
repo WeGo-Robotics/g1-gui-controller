@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Humanoid Controller — Electron 이전 명세</title>
+  <style>
+    :root {
+      --bg: #1e1e2e;
+      --surface: #2a2a3d;
+      --card: #313145;
+      --border: #3b3b55;
+      --fg: #cdd6f4;
+      --dim: #7f849c;
+      --accent: #89b4fa;
+      --green: #a6e3a1;
+      --red: #f38ba8;
+      --yellow: #f9e2af;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 15px;
+      line-height: 1.7;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    nav {
+      position: fixed; top: 0; left: 0; bottom: 0;
+      width: 230px; background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto; padding: 20px 0;
+      z-index: 100;
+    }
+    nav h2 { color: var(--accent); font-size: 13px; text-transform: uppercase;
+              letter-spacing: .08em; padding: 0 18px 8px; }
+    nav ul { list-style: none; }
+    nav ul li a {
+      display: block; padding: 5px 18px;
+      color: var(--dim); font-size: 13px; border-left: 2px solid transparent;
+      transition: all .15s;
+    }
+    nav ul li a:hover, nav ul li a.active {
+      color: var(--accent); border-left-color: var(--accent);
+      background: rgba(137,180,250,.07); text-decoration: none;
+    }
+    main { margin-left: 230px; padding: 48px 48px 80px; max-width: 1100px; }
+
+    h1 { font-size: 2rem; color: var(--fg); margin-bottom: 6px; }
+    h2 { font-size: 1.45rem; color: var(--accent); margin: 48px 0 14px;
+         padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+    h3 { font-size: 1.1rem; color: var(--yellow); margin: 28px 0 10px; }
+    h4 { font-size: .95rem; color: var(--accent); margin: 18px 0 6px; }
+    p  { margin-bottom: 10px; color: var(--fg); }
+    .lead { font-size: 1.05rem; color: var(--dim); margin-bottom: 24px; }
+    ul.body, ol.body { margin: 10px 0 10px 22px; }
+    ul.body li, ol.body li { margin-bottom: 5px; }
+
+    code {
+      background: var(--card); color: var(--green);
+      padding: 2px 6px; border-radius: 4px;
+      font-family: 'Consolas', monospace; font-size: .875em;
+    }
+    pre {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; padding: 16px; overflow-x: auto; margin: 14px 0;
+    }
+    pre code { background: none; padding: 0; color: var(--fg); }
+
+    table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .9rem; }
+    th { background: var(--card); color: var(--accent); text-align: left;
+         padding: 8px 12px; border-bottom: 2px solid var(--border); }
+    td { padding: 7px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    tr:hover td { background: rgba(137,180,250,.04); }
+
+    .card { background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 20px 24px; margin: 14px 0; }
+    .card h4 { margin-top: 0; }
+
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px;
+      font-size: .78rem; font-weight: 600; vertical-align: middle; }
+    .badge-green  { background: rgba(166,227,161,.15); color: var(--green); }
+    .badge-red    { background: rgba(243,139,168,.15); color: var(--red); }
+    .badge-blue   { background: rgba(137,180,250,.15); color: var(--accent); }
+    .badge-yellow { background: rgba(249,226,175,.15); color: var(--yellow); }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin: 14px 0; }
+
+    .callout { border-left: 3px solid var(--accent); background: rgba(137,180,250,.08);
+      padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+    .callout.warn { border-color: var(--red); background: rgba(243,139,168,.08); }
+    .callout.tip  { border-color: var(--green); background: rgba(166,227,161,.08); }
+
+    .diagram { background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 24px; margin: 20px 0; overflow-x: auto; }
+    .diagram svg { display: block; margin: 0 auto; }
+
+    .doc-meta { color: var(--dim); font-size: .85rem; margin-bottom: 32px; }
+    hr { border: none; border-top: 1px solid var(--border); margin: 32px 0; }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════ NAVIGATION ══════════════════════ -->
+<nav>
+  <h2>Humanoid Controller</h2>
+  <ul>
+    <li><a href="#overview">개요</a></li>
+    <li><a href="#goals">이전 목표</a></li>
+    <li><a href="#architecture">아키텍처</a></li>
+    <li><a href="#processes">프로세스 구성</a></li>
+    <li><a href="#rpc">gRPC 경계</a></li>
+    <li><a href="#profile">로봇 프로파일</a></li>
+    <li><a href="#telemetry">텔레메트리</a></li>
+    <li><a href="#camera">카메라 (ZMQ)</a></li>
+    <li><a href="#viewer">3D 뷰어 (three.js)</a></li>
+    <li><a href="#safety">안전 / 동시성</a></li>
+    <li><a href="#mapping">기능 매핑</a></li>
+    <li><a href="#scaffold">스캐폴드</a></li>
+    <li><a href="#stack">기술 스택</a></li>
+    <li><a href="#phases">이전 단계</a></li>
+    <li><a href="#refs">참조 문서</a></li>
+  </ul>
+</nav>
+
+<!-- ══════════════════════ MAIN ══════════════════════ -->
+<main>
+
+  <h1>Humanoid Controller — Electron 이전 명세</h1>
+  <p class="lead">Tkinter/Python GUI → Electron(React+TS) + C++ 백엔드(<code>unitree_sdk2</code>) 기술이전 / 멀티 휴머노이드 확장</p>
+  <p class="doc-meta">
+    버전: rev.1 &nbsp;|&nbsp; 작성일: 2026-06-18 &nbsp;|&nbsp;
+    근거: <a href="prd_electron_migration.md">PRD</a>, <a href="scaffold.md">스캐폴드</a>,
+    <a href="../proto/humanoid_controller.proto">proto</a>
+  </p>
+
+  <div class="callout warn">
+    <strong>이 문서는 이전(목표) 아키텍처 명세다.</strong> 현행 Tkinter 구현 명세는 <a href="spec.html">spec.html</a> 참조.
+  </div>
+
+  <!-- ──────────── 개요 ──────────── -->
+  <h2 id="overview">1. 개요</h2>
+  <p>
+    기존 <strong>G1 전용 Tkinter(Python)</strong> 컨트롤러를 <strong>Electron 데스크톱 앱 + C++ 백엔드</strong>로 이전한다.
+    로봇 SDK가 Python 전용(<code>unitree_sdk2py</code>)에서 C++ 원본(<code>unitree_sdk2</code>)으로 바뀌고,
+    플랫폼은 <strong>SDK가 지원하는 모든 휴머노이드</strong>로 확대된다 (G1 = 레퍼런스).
+  </p>
+
+  <div class="grid-3">
+    <div class="card"><h4>프런트엔드</h4><p>Electron + React + TypeScript</p></div>
+    <div class="card"><h4>백엔드</h4><p>C++ / <code>unitree_sdk2</code> / gRPC 서버</p></div>
+    <div class="card"><h4>제어 루프</h4><p>저수준 500 Hz (C++ 스레드, 2 ms 주기)</p></div>
+  </div>
+
+  <!-- ──────────── 목표 ──────────── -->
+  <h2 id="goals">2. 이전 목표</h2>
+  <ul class="body">
+    <li><strong>멀티 휴머노이드</strong>: 기종별 차이를 <code>RobotProfile</code>로 추상화. 코어 수정 없이 프로파일 추가로 신규 기종 지원.</li>
+    <li><strong>C++ 코어</strong>: 성능·실시간성·SDK 최신성. 500Hz 루프/안전 시퀀스를 C++로.</li>
+    <li><strong>현대적 UI</strong>: 웹 기술 기반, 반응형, three.js 3D.</li>
+    <li><strong>기능 동등성</strong>: 현 Tkinter 기능 전부 보존(신규 로봇 기능 추가는 범위 외).</li>
+  </ul>
+
+  <!-- ──────────── 아키텍처 ──────────── -->
+  <h2 id="architecture">3. 아키텍처</h2>
+
+  <div class="diagram">
+    <svg width="840" height="430" viewBox="0 0 840 430" font-family="Segoe UI,system-ui,sans-serif" font-size="13">
+      <defs>
+        <marker id="arr" markerWidth="9" markerHeight="7" refX="9" refY="3.5" orient="auto">
+          <polygon points="0 0, 9 3.5, 0 7" fill="#89b4fa"/>
+        </marker>
+        <marker id="arrg" markerWidth="9" markerHeight="7" refX="9" refY="3.5" orient="auto">
+          <polygon points="0 0, 9 3.5, 0 7" fill="#a6e3a1"/>
+        </marker>
+        <marker id="arry" markerWidth="9" markerHeight="7" refX="9" refY="3.5" orient="auto">
+          <polygon points="0 0, 9 3.5, 0 7" fill="#f9e2af"/>
+        </marker>
+      </defs>
+
+      <!-- Electron column -->
+      <rect x="30" y="20" width="330" height="390" rx="10" fill="none" stroke="#3b3b55" stroke-dasharray="4 4"/>
+      <text x="195" y="44" text-anchor="middle" fill="#89b4fa" font-weight="bold">Electron 앱 (React + TS)</text>
+
+      <rect x="55" y="62" width="280" height="40" rx="7" fill="#313145" stroke="#89b4fa"/>
+      <text x="195" y="86" text-anchor="middle" fill="#cdd6f4">렌더러: React UI / 패널 (프로파일 기반)</text>
+
+      <rect x="55" y="116" width="280" height="40" rx="7" fill="#313145" stroke="#89b4fa"/>
+      <text x="195" y="140" text-anchor="middle" fill="#cdd6f4">three.js 3D 뷰어 (관절각 → 렌더)</text>
+
+      <rect x="55" y="170" width="280" height="40" rx="7" fill="#313145" stroke="#a6e3a1"/>
+      <text x="195" y="194" text-anchor="middle" fill="#cdd6f4">메인(Node): 백엔드 수명주기 + ZMQ 카메라</text>
+
+      <rect x="55" y="224" width="280" height="36" rx="7" fill="#2a2a3d" stroke="#7f849c"/>
+      <text x="195" y="247" text-anchor="middle" fill="#7f849c" font-size="12">Connect-RPC 클라이언트</text>
+
+      <!-- Backend column -->
+      <rect x="480" y="20" width="330" height="390" rx="10" fill="none" stroke="#3b3b55" stroke-dasharray="4 4"/>
+      <text x="645" y="44" text-anchor="middle" fill="#89b4fa" font-weight="bold">C++ 백엔드 (unitree_sdk2)</text>
+
+      <rect x="505" y="62" width="280" height="36" rx="7" fill="#2a2a3d" stroke="#7f849c"/>
+      <text x="645" y="85" text-anchor="middle" fill="#7f849c" font-size="12">gRPC 서버 (명령 + 텔레메트리)</text>
+
+      <rect x="505" y="112" width="280" height="40" rx="7" fill="#313145" stroke="#89b4fa"/>
+      <text x="645" y="136" text-anchor="middle" fill="#cdd6f4">RobotController (G1 구현)</text>
+
+      <rect x="505" y="166" width="280" height="40" rx="7" fill="#313145" stroke="#f38ba8"/>
+      <text x="645" y="190" text-anchor="middle" fill="#cdd6f4">500Hz 제어 루프 + 안전 로직</text>
+
+      <rect x="505" y="220" width="280" height="40" rx="7" fill="#313145" stroke="#89b4fa"/>
+      <text x="645" y="244" text-anchor="middle" fill="#cdd6f4">DDS 구독/발행 (lowstate / lowcmd)</text>
+
+      <!-- Robot -->
+      <rect x="540" y="330" width="210" height="44" rx="8" fill="#2a2a3d" stroke="#a6e3a1"/>
+      <text x="645" y="357" text-anchor="middle" fill="#a6e3a1" font-weight="bold">휴머노이드 로봇</text>
+
+      <!-- arrows -->
+      <line x1="335" y1="242" x2="505" y2="80"  stroke="#89b4fa" stroke-width="1.5" marker-end="url(#arr)"/>
+      <text x="420" y="150" text-anchor="middle" fill="#89b4fa" font-size="11">gRPC</text>
+      <line x1="645" y1="260" x2="645" y2="330" stroke="#a6e3a1" stroke-width="1.5" marker-end="url(#arrg)"/>
+      <line x1="540" y1="186" x2="335" y2="136" stroke="#f9e2af" stroke-width="1.5" marker-end="url(#arry)"/>
+      <text x="420" y="300" text-anchor="middle" fill="#f9e2af" font-size="11">ZMQ 카메라 직결 (gRPC 우회)</text>
+      <line x1="540" y1="352" x2="335" y2="192" stroke="#f9e2af" stroke-width="1" stroke-dasharray="3 3"/>
+    </svg>
+  </div>
+
+  <!-- ──────────── 프로세스 ──────────── -->
+  <h2 id="processes">4. 프로세스 구성</h2>
+  <table>
+    <tr><th>프로세스</th><th>언어</th><th>역할</th></tr>
+    <tr><td>C++ 백엔드</td><td>C++</td><td><code>unitree_sdk2</code> 클라이언트, DDS 구독/발행, 500Hz 루프, 안전 로직, gRPC 서버</td></tr>
+    <tr><td>Electron 메인</td><td>Node/TS</td><td>창 관리, 백엔드 수명주기, <strong>ZMQ 카메라 구독 → IPC</strong></td></tr>
+    <tr><td>Electron 렌더러</td><td>React/TS</td><td>UI 패널, three.js 3D, gRPC 클라이언트</td></tr>
+  </table>
+
+  <!-- ──────────── RPC ──────────── -->
+  <h2 id="rpc">5. gRPC 경계 (핵심 seam)</h2>
+  <p>UI ↔ 백엔드 직접 호출을 <strong>gRPC</strong>로 분리. 계약은 <code>proto/humanoid_controller.proto</code> 단일 정의 → buf로 C++/TS 코드 생성.</p>
+  <div class="grid-2">
+    <div class="card">
+      <h4>명령 <span class="badge badge-blue">unary</span></h4>
+      <p>Connect · SetMode · Move · ArmAction · SetVolume · Tts · LedControl · Start/StopJointControl · SetJointTarget(s) · Start/StopSinMotion · EmergencyStop</p>
+    </div>
+    <div class="card">
+      <h4>텔레메트리 <span class="badge badge-green">server-stream</span></h4>
+      <p>StreamLowState · StreamSportState · StreamMode · StreamLog</p>
+      <p class="lead" style="font-size:.85rem;margin:6px 0 0">폴링(<code>after()</code>) 대체. 카메라/3D는 제외.</p>
+    </div>
+  </div>
+  <div class="callout">
+    렌더러(브라우저)는 순수 gRPC 직접 불가 → <strong>Connect-RPC(connect-es)</strong> 1순위, 폴백 = 메인 프로세스 <code>@grpc/grpc-js</code> + IPC 중계.
+  </div>
+
+  <!-- ──────────── 프로파일 ──────────── -->
+  <h2 id="profile">6. 로봇 프로파일 (멀티 휴머노이드)</h2>
+  <p>기종별 가변 요소를 <code>RobotProfile</code>로 분리. UI는 <code>getProfile</code> RPC로 받아 <strong>동적 렌더</strong>(기종 하드코딩 금지).</p>
+  <table>
+    <tr><th>필드</th><th>내용</th></tr>
+    <tr><td>motor_count / joints</td><td>모터 수, 관절 이름·그룹·안전범위·PD게인</td></tr>
+    <tr><td>arm_actions</td><td>프리셋 팔 동작 세트</td></tr>
+    <tr><td>fsm_modes</td><td>지원 모드/FSM ID (레디=4, 보행=501 …)</td></tr>
+    <tr><td>topics</td><td>DDS 토픽명 (lowstate/lowcmd/sportstate)</td></tr>
+    <tr><td>capabilities</td><td>audio/led/tts/camera/viewer 지원 여부</td></tr>
+    <tr><td>viewer_model_uri</td><td>3D 모델 (glTF/GLB)</td></tr>
+  </table>
+
+  <!-- ──────────── 텔레메트리 ──────────── -->
+  <h2 id="telemetry">7. 텔레메트리</h2>
+  <p>기존 Tkinter <code>after()</code> 폴링을 <strong>gRPC server-streaming 푸시</strong>로 전환. 주기는 토픽별 설정(기본은 현 폴링 주기 유지).</p>
+  <table>
+    <tr><th>토픽</th><th>기존 주기</th><th>내용</th></tr>
+    <tr><td>low_state</td><td>IMU 200ms / 관절 200ms</td><td>29(기종별) 모터 q/dq/tau + IMU rpy + mode_machine</td></tr>
+    <tr><td>sport_state</td><td>—</td><td>오도메트리 위치/속도</td></tr>
+    <tr><td>mode</td><td>1s</td><td>현재 모드 (ai/debug)</td></tr>
+    <tr><td>log</td><td>이벤트</td><td>명령 로그 (타임스탬프)</td></tr>
+  </table>
+
+  <!-- ──────────── 카메라 ──────────── -->
+  <h2 id="camera">8. 카메라 — ZMQ 직결</h2>
+  <p>고대역 프레임을 gRPC에 싣지 않는다. <strong>Electron 메인(Node, <code>zeromq</code>)이 직접 구독 → IPC로 렌더러 전달.</strong> C++ 백엔드는 카메라 경로에 미관여(host/port만 config 제공).</p>
+  <pre><code>카메라 퍼블리셔(ZMQ) ──tcp──▶ Electron 메인(Subscriber) ──IPC──▶ 렌더러(canvas/WebGL)</code></pre>
+
+  <!-- ──────────── 뷰어 ──────────── -->
+  <h2 id="viewer">9. 3D 뷰어 — three.js 클라이언트사이드</h2>
+  <p>백엔드는 관절각/IMU/오도메트리(<code>StreamLowState</code>/<code>StreamSportState</code>)만 푸시, <strong>브라우저가 three.js로 렌더</strong>.</p>
+  <ul class="body">
+    <li>대역폭 작음(이미지 아닌 숫자), 회전/줌 부드러움.</li>
+    <li><strong>미리보기(preview)는 렌더러 로컬</strong>: 슬라이더 드래그 → three.js 즉시 반영, 백엔드 왕복 없음. Go/적용 시에만 <code>SetJointTarget</code> RPC.</li>
+    <li>모델 = <code>RobotProfile.viewer_model_uri</code> (glTF). 기존 MuJoCo XML → glTF 변환 필요(기종별 1회).</li>
+  </ul>
+
+  <!-- ──────────── 안전 ──────────── -->
+  <h2 id="safety">10. 안전 / 동시성 <span class="badge badge-red">필수 보존</span></h2>
+  <p>기존 Python <code>g1_service.py</code>를 골든 레퍼런스로 C++ 정밀 포팅. 누락 금지.</p>
+  <ol class="body">
+    <li><strong>lowcmd 경쟁 방지</strong>: AI 모드 전환 전 항상 <code>StopJointControl()</code> 선행 (이중 발행 → 모터 진동 방지).</li>
+    <li><strong>뮤텍스</strong>: 500Hz 루프 ↔ 명령 스레드 간 joint 상태 보호 (기존 <code>_lock</code>).</li>
+    <li><strong>E-STOP</strong>: 루프 정지 + sin 정지 + 전 모터 Damp. 상시 노출, 모드 무관.</li>
+    <li><strong>관절 안전범위</strong>: 프로파일 범위로 백엔드 최종 클램프.</li>
+    <li><strong>크레인 confirm</strong>: 디버그 전환·관절제어 시작 시 경고. 위험 명령은 백엔드가 모드 검증 후 거부.</li>
+    <li><strong>CRC</strong>: lowcmd CRC 계산 동등성.</li>
+  </ol>
+
+  <!-- ──────────── 매핑 ──────────── -->
+  <h2 id="mapping">11. 기능 매핑 (Tkinter 프레임 → 컴포넌트)</h2>
+  <table>
+    <tr><th>기존 프레임</th><th>Electron 컴포넌트</th><th>비고</th></tr>
+    <tr><td>connection.py</td><td>Connection.tsx</td><td>로봇 선택 + IF/DOMAIN</td></tr>
+    <tr><td>mode_panel.py</td><td>ModePanel.tsx</td><td>모드 텔레메트리 구독</td></tr>
+    <tr><td>loco_control.py</td><td>LocoControl.tsx</td><td>조이스틱(Canvas/SVG)</td></tr>
+    <tr><td>arm_actions.py</td><td>ArmActions.tsx</td><td>프로파일 action 세트</td></tr>
+    <tr><td>audio_led.py</td><td>AudioLed.tsx</td><td>볼륨/TTS/LED</td></tr>
+    <tr><td>sensor_monitor.py</td><td>SensorMonitor.tsx</td><td>IMU + ZMQ 카메라</td></tr>
+    <tr><td>joint_control.py</td><td>JointControl.tsx</td><td>프로파일 기반 동적 관절 탭</td></tr>
+    <tr><td>robot_viewer.py</td><td>viewer/ (three.js)</td><td>클라이언트사이드 렌더</td></tr>
+    <tr><td>command_log.py</td><td>CommandLog.tsx</td><td>log 스트림 구독</td></tr>
+    <tr><td>estop.py</td><td>EStop.tsx</td><td>상시 표시</td></tr>
+  </table>
+
+  <!-- ──────────── 스캐폴드 ──────────── -->
+  <h2 id="scaffold">12. 스캐폴드</h2>
+  <pre><code>src/g1/
+├── proto/          # gRPC 계약 (humanoid_controller.proto, buf.yaml, buf.gen.yaml)
+├── backend/        # C++ gRPC 서버
+│   ├── CMakeLists.txt
+│   ├── gen/        # buf 생성물 (gitignore)
+│   └── src/        # main / rpc_service / robot_controller / g1_controller
+│                   #   / robot_profile / control_loop / telemetry
+└── frontend/       # Electron + React + TS
+    ├── package.json / tsconfig.json / vite.config.ts
+    ├── electron/   # main.ts (창+백엔드+ZMQ카메라), preload.ts
+    └── src/        # gen/ · main.tsx · App.tsx · grpc/ · store/ · viewer/ · panels/</code></pre>
+  <p>상세 스텁: <a href="scaffold.md">scaffold.md</a>.</p>
+
+  <!-- ──────────── 스택 ──────────── -->
+  <h2 id="stack">13. 기술 스택</h2>
+  <table>
+    <tr><th>영역</th><th>선택</th></tr>
+    <tr><td>프런트</td><td>Electron + React + TypeScript + Vite + electron-builder</td></tr>
+    <tr><td>상태</td><td>zustand (텔레메트리 구독 스토어)</td></tr>
+    <tr><td>RPC</td><td>gRPC / Connect-RPC (connect-es) / buf codegen</td></tr>
+    <tr><td>3D</td><td>three.js (glTF)</td></tr>
+    <tr><td>카메라</td><td>ZMQ (node <code>zeromq</code>)</td></tr>
+    <tr><td>백엔드</td><td>C++17 / <code>unitree_sdk2</code> / gRPC++ / CMake</td></tr>
+  </table>
+
+  <!-- ──────────── 단계 ──────────── -->
+  <h2 id="phases">14. 이전 단계</h2>
+  <ol class="body">
+    <li><code>.proto</code> 계약 + buf codegen 파이프라인 (fake로 확정).</li>
+    <li>C++ 백엔드 코어: <code>unitree_sdk2</code> 연결 + low_state 텔레메트리 + 모드/E-STOP (저위험).</li>
+    <li>Electron 셸 + 연결/모드/로그/E-STOP.</li>
+    <li>보행/팔/오디오.</li>
+    <li>센서/카메라(ZMQ) + 3D 뷰어(three.js).</li>
+    <li>관절 제어 (최고 위험) — 동등성 골든 테스트 집중.</li>
+    <li>G1 외 휴머노이드 프로파일 1종 추가 → 멀티 기종 검증.</li>
+  </ol>
+
+  <!-- ──────────── 참조 ──────────── -->
+  <h2 id="refs">15. 참조 문서</h2>
+  <ul class="body">
+    <li><a href="gui_architecture.md">gui_architecture.md</a> — 현행 Tkinter 구조 분석</li>
+    <li><a href="prd_electron_migration.md">prd_electron_migration.md</a> — 이전 PRD</li>
+    <li><a href="scaffold.md">scaffold.md</a> — 스캐폴드 상세</li>
+    <li><a href="../proto/humanoid_controller.proto">humanoid_controller.proto</a> — gRPC 계약</li>
+    <li><a href="spec.html">spec.html</a> — 현행 Tkinter 기능 명세 (구버전)</li>
+  </ul>
+
+</main>
+
+<script>
+  // active nav highlight
+  const links = document.querySelectorAll('nav a');
+  const sections = [...links].map(a => document.querySelector(a.getAttribute('href')));
+  window.addEventListener('scroll', () => {
+    let i = sections.findIndex((s, k) =>
+      s && s.getBoundingClientRect().top > 80 && (k === 0 || sections[k-1].getBoundingClientRect().top <= 80));
+    if (i < 0) i = sections.length - 1; else if (i > 0) i--;
+    links.forEach(l => l.classList.remove('active'));
+    if (links[i]) links[i].classList.add('active');
+  });
+</script>
+
+</body>
+</html>

@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 """
-G1 Controller GUI - Main entry point.
+G1 Controller GUI - Main entry point (PyQt5).
 Usage: python3 -m g1.gui.main
    or: python3 src/g1/gui/main.py
 """
 
 import sys
 import os
-import threading
-import tkinter as tk
-from tkinter import ttk
 
 # Allow running as script or module
 if __name__ == "__main__":
@@ -18,199 +15,382 @@ if __name__ == "__main__":
     if _src not in sys.path:
         sys.path.insert(0, os.path.abspath(_src))
 
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
+    QStackedWidget, QMessageBox,
+)
+
+from gui import logutil
 from gui.g1_service import G1Service
 from gui.frames.connection import ConnectionFrame
+from gui.frames.sidebar import NavSidebar
+from gui.frames.topbar import TopBar
+from gui.frames.statusbar import StatusBar
 from gui.frames.mode_panel import ModePanel
 from gui.frames.loco_control import LocoControl
 from gui.frames.arm_actions import ArmActionsPanel
 from gui.frames.audio_led import AudioLedPanel
-from gui.frames.sensor_monitor import SensorMonitor
+from gui.frames.sensor_monitor import ImuPanel, CameraPanel
 from gui.frames.joint_control import JointControlPanel
+from gui.frames.robot_viewer import RobotViewer
 from gui.frames.command_log import CommandLog
-from gui.frames.estop import EStopButton
+from gui.frames.telemetry import TelemetryPanel
+from gui.frames.monitoring import MotorTable
+from gui.frames.settings import CameraSettings, SessionInfo
+from gui.frames.qt_common import (
+    BG, BG_SIDEBAR, BG_CARD, BG_INPUT, BORDER, BORDER_SOFT,
+    FG, FG_DIM, FG_MUTED, ACCENT, ACCENT_HOVER, ACCENT_SOFT,
+)
 
-# ── Color palette ────────────────────────────────────────────
-BG = "#1e1e2e"
-BG_SURFACE = "#2a2a3d"
-BG_CARD = "#313145"
-FG = "#cdd6f4"
-FG_DIM = "#7f849c"
-ACCENT = "#89b4fa"
-RED = "#f38ba8"
-GREEN = "#a6e3a1"
-YELLOW = "#f9e2af"
+STYLESHEET = f"""
+QWidget {{
+    background-color: {BG};
+    color: {FG};
+    font-family: "Noto Sans CJK KR", "Noto Sans KR", "DejaVu Sans", sans-serif;
+    font-size: 10pt;
+}}
+
+QFrame#card, QFrame#statusCard {{
+    background-color: {BG_CARD};
+    border: 1px solid {BORDER};
+    border-radius: 10px;
+}}
+QFrame#card > QWidget, QFrame#statusCard > QWidget {{
+    background-color: transparent;
+}}
+QLabel#cardTitle {{
+    font-size: 12pt;
+    font-weight: bold;
+    color: {FG};
+}}
+QLabel#telemetryValue, QLabel#gaugeValue {{
+    font-size: 11pt;
+    font-weight: bold;
+    color: {FG};
+}}
+QLabel#videoSurface {{
+    background-color: #060a14;
+    border: 1px solid {BORDER_SOFT};
+    border-radius: 8px;
+}}
+
+QWidget#sidebar {{ background-color: {BG_SIDEBAR}; }}
+QWidget#topBar   {{ background-color: {BG_SIDEBAR}; }}
+QWidget#statusBar {{
+    background-color: {BG_SIDEBAR};
+    border-top: 1px solid {BORDER_SOFT};
+}}
+QLabel#appTitle {{ font-size: 17pt; font-weight: bold; color: {FG}; }}
+
+QPushButton#navButton {{
+    background-color: transparent;
+    color: {FG_MUTED};
+    border: none;
+    border-radius: 8px;
+    padding: 0 10px;
+    text-align: left;
+    font-size: 10.5pt;
+}}
+QPushButton#navButton:hover   {{ background-color: {BORDER_SOFT}; color: {FG}; }}
+QPushButton#navButton:checked {{
+    background-color: {ACCENT_SOFT};
+    color: {FG};
+    font-weight: bold;
+}}
+
+QPushButton {{
+    background-color: {BG_INPUT};
+    color: {FG};
+    border: 1px solid {BORDER};
+    border-radius: 8px;
+    padding: 6px 12px;
+}}
+QPushButton:hover    {{ background-color: {BORDER_SOFT}; border-color: {ACCENT}; }}
+QPushButton:pressed  {{ background-color: {ACCENT_SOFT}; }}
+QPushButton:disabled {{ color: {FG_DIM}; border-color: {BORDER_SOFT}; }}
+QPushButton#actionButton {{ text-align: left; }}
+QPushButton[cls="accent"] {{
+    background-color: {ACCENT};
+    border-color: {ACCENT};
+    color: #ffffff;
+    font-weight: bold;
+}}
+QPushButton[cls="accent"]:hover {{ background-color: {ACCENT_HOVER}; }}
+
+QLineEdit, QSpinBox, QComboBox, QTextEdit {{
+    background-color: {BG_INPUT};
+    color: {FG};
+    border: 1px solid {BORDER};
+    border-radius: 8px;
+    padding: 5px 8px;
+    selection-background-color: {ACCENT};
+    selection-color: #ffffff;
+}}
+QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border-color: {ACCENT}; }}
+QComboBox QAbstractItemView {{
+    background-color: {BG_CARD};
+    color: {FG};
+    border: 1px solid {BORDER};
+    selection-background-color: {ACCENT};
+    selection-color: #ffffff;
+}}
+
+QGroupBox {{
+    background-color: {BG_INPUT};
+    border: 1px solid {BORDER_SOFT};
+    border-radius: 8px;
+    margin-top: 12px;
+    padding: 8px;
+}}
+QGroupBox::title {{
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 10px;
+    padding: 0 4px;
+    color: {FG_MUTED};
+}}
+
+QTabWidget::pane {{
+    border: 1px solid {BORDER_SOFT};
+    border-radius: 8px;
+    top: -1px;
+}}
+QTabBar::tab {{
+    background: transparent;
+    color: {FG_MUTED};
+    padding: 6px 14px;
+    margin-right: 4px;
+    border-radius: 6px;
+}}
+QTabBar::tab:selected {{ background: {ACCENT_SOFT}; color: {FG}; font-weight: bold; }}
+
+QSlider::groove:horizontal {{
+    height: 4px;
+    background: {BG_INPUT};
+    border: 1px solid {BORDER_SOFT};
+    border-radius: 2px;
+}}
+QSlider::sub-page:horizontal {{
+    background: {ACCENT};
+    border-radius: 2px;
+}}
+QSlider::handle:horizontal {{
+    background: #ffffff;
+    width: 13px;
+    margin: -6px 0;
+    border-radius: 7px;
+}}
+QSlider::handle:horizontal:disabled {{ background: {FG_DIM}; }}
+QSlider::sub-page:horizontal:disabled {{ background: {BORDER}; }}
+
+QTableWidget {{
+    background-color: {BG_INPUT};
+    alternate-background-color: #101a2c;
+    border: 1px solid {BORDER_SOFT};
+    border-radius: 8px;
+    gridline-color: transparent;
+}}
+QHeaderView::section {{
+    background-color: {BG_CARD};
+    color: {FG_MUTED};
+    border: none;
+    border-bottom: 1px solid {BORDER};
+    padding: 6px;
+}}
+
+QScrollArea {{ background: transparent; border: none; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+QScrollBar::handle:vertical {{
+    background: {BORDER};
+    border-radius: 5px;
+    min-height: 24px;
+}}
+QScrollBar::handle:vertical:hover {{ background: {ACCENT_SOFT}; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
+QScrollBar::handle:horizontal {{
+    background: {BORDER};
+    border-radius: 5px;
+    min-width: 24px;
+}}
+QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+
+QLabel[cls="dim"]   {{ color: {FG_DIM}; }}
+QLabel[cls="title"] {{ font-size: 16pt; font-weight: bold; }}
+
+QMessageBox {{ background-color: {BG_CARD}; }}
+"""
 
 
-def _apply_theme(root: tk.Tk):
-    """Apply a dark theme using ttk style + clam base."""
-    root.configure(bg=BG)
-
-    style = ttk.Style(root)
-    style.theme_use("clam")
-
-    # General
-    style.configure(".", background=BG, foreground=FG, borderwidth=0,
-                     font=("Segoe UI", 10))
-    style.configure("TFrame", background=BG)
-    style.configure("TLabel", background=BG, foreground=FG)
-    style.configure("TLabelframe", background=BG, foreground=ACCENT,
-                     bordercolor=BG_CARD, relief="flat")
-    style.configure("TLabelframe.Label", background=BG, foreground=ACCENT,
-                     font=("Segoe UI", 10, "bold"))
-    style.configure("TNotebook", background=BG, borderwidth=0)
-    style.configure("TNotebook.Tab", background=BG_CARD, foreground=FG,
-                     padding=(14, 6), font=("Segoe UI", 10))
-    style.map("TNotebook.Tab",
-              background=[("selected", ACCENT)],
-              foreground=[("selected", BG)])
-    style.configure("TButton", background=BG_CARD, foreground=FG,
-                     padding=(10, 5), relief="flat", font=("Segoe UI", 10))
-    style.map("TButton",
-              background=[("active", BG_SURFACE), ("disabled", BG)],
-              foreground=[("disabled", FG_DIM)])
-    style.configure("Accent.TButton", background=ACCENT, foreground=BG,
-                     font=("Segoe UI", 10, "bold"))
-    style.map("Accent.TButton", background=[("active", "#74a8e8")])
-    style.configure("TEntry", fieldbackground=BG_SURFACE, foreground=FG,
-                     insertcolor=FG, bordercolor=BG_CARD, padding=4)
-    style.configure("TCombobox", fieldbackground=BG_SURFACE, foreground=FG,
-                     arrowcolor=FG, bordercolor=BG_CARD)
-    style.map("TCombobox", fieldbackground=[("readonly", BG_SURFACE)])
-    style.configure("TScale", background=BG, troughcolor=BG_CARD)
-    style.configure("TSpinbox", fieldbackground=BG_SURFACE, foreground=FG,
-                     arrowcolor=FG, bordercolor=BG_CARD)
-    style.configure("TSeparator", background=BG_CARD)
-    style.configure("TScrollbar", background=BG_CARD, troughcolor=BG,
-                     arrowcolor=FG_DIM, bordercolor=BG)
-    style.configure("Horizontal.TScale", background=BG, troughcolor=BG_CARD)
-
-    # Dim label
-    style.configure("Dim.TLabel", foreground=FG_DIM)
-
-    # Status colors
-    style.configure("Green.TLabel", foreground=GREEN)
-    style.configure("Red.TLabel", foreground=RED)
-    style.configure("Yellow.TLabel", foreground=YELLOW)
-
-    # Card-like frame
-    style.configure("Card.TFrame", background=BG_CARD)
-    style.configure("Card.TLabel", background=BG_CARD, foreground=FG)
-    style.configure("Card.TLabelframe", background=BG_CARD,
-                     bordercolor="#3b3b55")
-    style.configure("Card.TLabelframe.Label", background=BG_CARD,
-                     foreground=ACCENT)
-
-    # Title
-    style.configure("Title.TLabel", font=("Segoe UI", 16, "bold"),
-                     foreground=FG)
-    style.configure("Subtitle.TLabel", font=("Segoe UI", 11, "bold"),
-                     foreground=ACCENT)
-
-    # Top bar
-    style.configure("TopBar.TFrame", background=BG_SURFACE)
-    style.configure("TopBar.TLabel", background=BG_SURFACE, foreground=FG)
-    style.configure("TopBarDim.TLabel", background=BG_SURFACE,
-                     foreground=FG_DIM)
-
-
-class G1App:
+class G1App(QMainWindow):
     def __init__(self):
-        self.root = tk.Tk()
-        self.root.title("G1 Controller")
-        self.root.geometry("1200x800")
-        self.root.minsize(900, 600)
-
-        _apply_theme(self.root)
+        super().__init__()
+        self.setWindowTitle("G1 Controller")
+        self.resize(1500, 920)
+        self.setMinimumSize(1200, 760)
 
         self._svc = G1Service()
         self._show_connection()
 
+    # ── screens ──────────────────────────────────────────────
+
+    def _set_central(self, widget: QWidget):
+        old = self.takeCentralWidget()
+        if old is not None:
+            old.deleteLater()
+        self.setCentralWidget(widget)
+
     def _show_connection(self):
         """Show the connection/setup screen."""
-        self._clear_root()
         self._conn_frame = ConnectionFrame(
-            self.root, on_connect=self._on_connect, on_skip=self._show_main,
+            on_connect=self._on_connect, on_skip=self._show_main,
         )
-        self._conn_frame.pack(expand=True)
+        self._set_central(self._conn_frame)
 
     def _on_connect(self, interface: str, domain_id: int):
         """Called from ConnectionFrame after user clicks connect."""
         try:
             self._svc.connect(interface, domain_id)
         except Exception as e:
-            from tkinter import messagebox
-            messagebox.showerror("연결 실패", str(e))
-            self._conn_frame._connect_btn.config(state="normal", text="연결")
+            QMessageBox.critical(self, "연결 실패", str(e))
+            self._conn_frame.reset_connect_button()
             return
         self._show_main()
 
+    # ── main shell ───────────────────────────────────────────
+
     def _show_main(self):
-        """Show the main control panel."""
-        self._clear_root()
+        central = QWidget()
+        shell = QHBoxLayout(central)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
 
-        # -- Top bar --
-        top_bar = ttk.Frame(self.root, style="TopBar.TFrame", padding=(12, 8))
-        top_bar.pack(fill="x")
+        sidebar = NavSidebar()
+        shell.addWidget(sidebar)
 
-        ttk.Label(
-            top_bar, text="G1 Control Panel",
-            style="TopBar.TLabel", font=("Segoe UI", 15, "bold"),
-        ).pack(side="left")
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(0)
 
-        ttk.Label(
-            top_bar,
-            text=f"IF: {self._svc.interface}  |  DOMAIN_ID: {self._svc.domain_id}",
-            style="TopBarDim.TLabel",
-        ).pack(side="left", padx=20)
+        right_layout.addWidget(TopBar())
 
-        EStopButton(top_bar).pack(side="right")
+        self._pages = QStackedWidget()
+        self._pages.addWidget(self._build_control_page())
+        self._pages.addWidget(self._build_joint_page())
+        self._pages.addWidget(self._build_monitoring_page())
+        self._pages.addWidget(self._build_settings_page())
+        right_layout.addWidget(self._pages, 1)
 
-        # -- Notebook (tabs) for main content --
-        notebook = ttk.Notebook(self.root)
-        notebook.pack(fill="both", expand=True, padx=8, pady=(4, 8))
+        right_layout.addWidget(StatusBar())
+        shell.addWidget(right, 1)
 
-        # Tab 1: Control
-        control_tab = ttk.Frame(notebook, padding=8)
-        notebook.add(control_tab, text="  제어  ")
+        sidebar.pageChanged.connect(self._pages.setCurrentIndex)
+        self._set_central(central)
 
-        # Left column
-        left = ttk.Frame(control_tab)
-        left.pack(side="left", fill="y", padx=(0, 6))
+    def _page(self) -> tuple:
+        page = QWidget()
+        layout = QHBoxLayout(page)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(14)
+        return page, layout
 
-        ModePanel(left).pack(fill="x", pady=(0, 6))
-        ArmActionsPanel(left).pack(fill="x", pady=(0, 6))
-        AudioLedPanel(left).pack(fill="x")
+    def _column(self, layout, stretch=1) -> QVBoxLayout:
+        col = QVBoxLayout()
+        col.setSpacing(14)
+        layout.addLayout(col, stretch)
+        return col
 
-        # Center column
-        center = ttk.Frame(control_tab)
-        center.pack(side="left", fill="both", expand=True, padx=6)
+    def _build_control_page(self) -> QWidget:
+        page, layout = self._page()
 
-        LocoControl(center).pack(fill="x", pady=(0, 6))
-        CommandLog(center).pack(fill="both", expand=True)
+        left = self._column(layout, 4)
+        left.addWidget(ModePanel())
+        left.addWidget(ArmActionsPanel())
+        left.addWidget(AudioLedPanel())
+        left.addStretch(1)
 
-        # Right column
-        right = ttk.Frame(control_tab)
-        right.pack(side="left", fill="both", expand=True, padx=(6, 0))
+        center = self._column(layout, 3)
+        center.addWidget(LocoControl())
+        center.addWidget(ImuPanel())
+        center.addWidget(CameraPanel(), 1)
 
-        SensorMonitor(right).pack(fill="both", expand=True)
+        right = self._column(layout, 4)
+        right.addWidget(CommandLog(), 1)
+        right.addWidget(TelemetryPanel())
+        right.addWidget(RobotViewer(), 2)
 
-        # Tab 2: Joint Control
-        joint_tab = ttk.Frame(notebook, padding=8)
-        notebook.add(joint_tab, text="  관절 제어  ")
+        return page
 
-        JointControlPanel(joint_tab).pack(fill="both", expand=True)
+    def _build_joint_page(self) -> QWidget:
+        page, layout = self._page()
+        layout.addWidget(JointControlPanel(), 3)
+        layout.addWidget(
+            RobotViewer(title="로봇 뷰어 (실시간)", show_controls=True), 2)
+        return page
 
-    def _clear_root(self):
-        for widget in self.root.winfo_children():
-            widget.destroy()
+    def _build_monitoring_page(self) -> QWidget:
+        page, layout = self._page()
 
-    def run(self):
-        self.root.mainloop()
+        left = self._column(layout, 3)
+        left.addWidget(MotorTable(), 1)
+
+        right = self._column(layout, 2)
+        right.addWidget(TelemetryPanel())
+        right.addWidget(ImuPanel())
+        right.addStretch(1)
+
+        return page
+
+    def _build_settings_page(self) -> QWidget:
+        page, layout = self._page()
+
+        left = self._column(layout, 1)
+        left.addWidget(CameraSettings())
+        left.addStretch(1)
+
+        right = self._column(layout, 1)
+        session = SessionInfo()
+        session.reconnectRequested.connect(self._show_connection)
+        right.addWidget(session)
+        right.addStretch(1)
+
+        return page
+
+    # ── teardown ─────────────────────────────────────────────
+
+    def closeEvent(self, event):
+        # Child widgets get no closeEvent of their own, so stop the viewers
+        # here - each holds an EGL context that must be freed on its own
+        # render thread before the interpreter shuts down.
+        for viewer in self.findChildren(RobotViewer):
+            try:
+                viewer.stop()
+            except Exception:
+                pass
+        try:
+            self._svc.stop_joint_control()
+        except Exception:
+            pass
+        super().closeEvent(event)
 
 
 def main():
-    app = G1App()
-    app.run()
+    # opencv-python ships its own Qt5 plugins and points
+    # QT_QPA_PLATFORM_PLUGIN_PATH at them on import, which clashes with the
+    # system PyQt5 build. Drop it so Qt finds its own platform plugins.
+    os.environ.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
+
+    logutil.init()
+    QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+    app.setStyleSheet(STYLESHEET)
+
+    win = G1App()
+    win.show()
+    sys.exit(app.exec_())
 
 
 if __name__ == "__main__":

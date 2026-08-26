@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Humanoid Controller — UI Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    /* WeGo Robotics — navy + gold */
+    --bg:#0a0e16;
+    --bg2:#0d121c;
+    --panel:#111826;
+    --panel2:#18212f;
+    --line:#202b3c;
+    --line2:#2d3a4f;
+    --fg:#e7edf5;
+    --dim:#7d8aa0;
+    --faint:#46566b;
+    --lime:#e0b75c;        /* gold (primary accent) */
+    --lime-dim:#9a7c38;
+    --cyan:#5b95d1;        /* navy-blue (telemetry/secondary) */
+    --amber:#e09140;       /* warn (distinct warm orange) */
+    --red:#e74c4c;
+    --red-glow:#ff6a6a;
+    --grad: linear-gradient(135deg,#e0b75c,#4f7fb5);
+    --mono:'IBM Plex Mono',monospace;
+    --disp:'Chakra Petch',sans-serif;
+    --sans:'IBM Plex Sans',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:var(--fg);
+    font-family:var(--sans);
+    font-size:14px;
+    overflow:hidden;
+    background-image:
+      linear-gradient(rgba(45,58,79,.16) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(45,58,79,.16) 1px,transparent 1px),
+      radial-gradient(circle at 80% -10%, rgba(91,149,209,.08), transparent 40%),
+      radial-gradient(circle at 0% 110%, rgba(224,183,92,.07), transparent 45%);
+    background-size:44px 44px,44px 44px,100% 100%,100% 100%;
+  }
+  /* grain */
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:9999;opacity:.035;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--line2);border-radius:5px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--faint)}
+
+  .app{display:flex;flex-direction:column;height:100vh}
+
+  /* ───── TOP BAR ───── */
+  .topbar{
+    display:flex;align-items:center;gap:22px;
+    padding:0 18px;height:60px;flex-shrink:0;
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border-bottom:1px solid var(--line2);
+    position:relative;z-index:10;
+  }
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand .mark{
+    width:34px;height:34px;border-radius:8px;
+    background:var(--grad);
+    display:grid;place-items:center;
+    box-shadow:0 0 18px rgba(224,183,92,.4);
+    position:relative;overflow:hidden;
+  }
+  .brand .mark svg{width:21px;height:21px}
+  .brand .name{font-family:var(--disp);font-weight:700;font-size:18px;letter-spacing:.04em}
+  .brand .name b{color:var(--lime)}
+  .brand .sub{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.18em;text-transform:uppercase}
+
+  .robot-select{
+    display:flex;align-items:center;gap:8px;
+    background:var(--panel);border:1px solid var(--line2);border-radius:8px;
+    padding:6px 10px;cursor:pointer;
+  }
+  .robot-select:hover{border-color:var(--faint)}
+  .robot-select .lbl{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.1em}
+  .robot-select select{
+    background:transparent;border:none;color:var(--fg);font-family:var(--disp);
+    font-weight:600;font-size:14px;outline:none;cursor:pointer;
+  }
+  .robot-select select option{background:var(--panel)}
+
+  .conn-pill{display:flex;align-items:center;gap:9px;font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .conn-pill .seg{display:flex;align-items:center;gap:6px;padding:0 4px}
+  .conn-pill .k{color:var(--faint);letter-spacing:.08em}
+  .conn-pill .v{color:var(--cyan)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--lime);box-shadow:0 0 8px var(--lime);animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+  .spacer{flex:1}
+
+  .mode-tag{
+    font-family:var(--disp);font-weight:600;font-size:13px;
+    padding:7px 14px;border-radius:7px;letter-spacing:.05em;
+    border:1px solid var(--line2);display:flex;align-items:center;gap:9px;
+  }
+  .mode-tag .led{width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+
+  .estop{
+    font-family:var(--disp);font-weight:700;font-size:16px;letter-spacing:.12em;
+    color:#fff;background:linear-gradient(180deg,#ff5151,#cc1f1f);
+    border:1px solid #ff7a7a;border-radius:9px;padding:10px 22px;cursor:pointer;
+    box-shadow:0 0 0 0 rgba(255,66,66,.5),0 6px 16px rgba(255,30,30,.3);
+    transition:transform .08s, box-shadow .3s;position:relative;
+    text-shadow:0 1px 2px rgba(0,0,0,.4);
+  }
+  .estop:hover{box-shadow:0 0 0 4px rgba(255,66,66,.18),0 6px 22px rgba(255,30,30,.45)}
+  .estop:active{transform:scale(.95)}
+  .estop.armed{animation:estopflash .5s 6}
+  @keyframes estopflash{0%,100%{background:linear-gradient(180deg,#ff5151,#cc1f1f)}50%{background:#fff;color:#cc1f1f}}
+
+  /* ───── TABS ───── */
+  .tabs{display:flex;gap:2px;padding:10px 18px 0;background:var(--bg2);border-bottom:1px solid var(--line);flex-shrink:0}
+  .tab{
+    font-family:var(--disp);font-weight:600;font-size:13.5px;letter-spacing:.04em;
+    padding:10px 20px;color:var(--dim);cursor:pointer;
+    border:1px solid transparent;border-bottom:none;border-radius:8px 8px 0 0;
+    position:relative;transition:color .15s;
+  }
+  .tab .num{font-family:var(--mono);font-size:10px;color:var(--faint);margin-right:7px}
+  .tab:hover{color:var(--fg)}
+  .tab.active{color:var(--lime);background:var(--panel);border-color:var(--line2)}
+  .tab.active::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--lime);box-shadow:0 0 10px var(--lime)}
+
+  /* ───── BODY ───── */
+  .body{flex:1;overflow:hidden;padding:14px;position:relative}
+  .view{height:100%;display:none}
+  .view.active{display:block;animation:fadein .35s ease}
+  @keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  .grid-ctrl{
+    display:grid;height:100%;gap:14px;
+    grid-template-columns:300px 1fr 360px;
+  }
+  .col{display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto;padding-right:2px}
+
+  /* panel */
+  .panel{
+    background:linear-gradient(180deg,var(--panel),var(--bg2));
+    border:1px solid var(--line2);border-radius:12px;
+    position:relative;overflow:hidden;
+  }
+  .panel::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(224,183,92,.45),transparent)}
+  .phead{
+    display:flex;align-items:center;gap:9px;padding:12px 15px;
+    border-bottom:1px solid var(--line);
+  }
+  .phead .ic{width:7px;height:7px;border-radius:1px;background:var(--lime);box-shadow:0 0 7px var(--lime);transform:rotate(45deg)}
+  .phead h3{font-family:var(--disp);font-weight:600;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+  .phead .tag{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--dim);letter-spacing:.08em;border:1px solid var(--line2);padding:2px 7px;border-radius:20px}
+  .pbody{padding:14px 15px}
+
+  .stagger{opacity:0;animation:rise .5s ease forwards}
+  @keyframes rise{to{opacity:1;transform:none}from{transform:translateY(10px)}}
+
+  /* mode buttons */
+  .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .mbtn{
+    font-family:var(--disp);font-weight:600;font-size:13px;
+    padding:11px;border-radius:8px;cursor:pointer;text-align:center;
+    background:var(--panel2);border:1px solid var(--line2);color:var(--fg);
+    transition:all .14s;letter-spacing:.03em;
+  }
+  .mbtn:hover{border-color:var(--lime-dim);background:#1a2330}
+  .mbtn.on{background:rgba(224,183,92,.13);border-color:var(--lime);color:var(--lime);box-shadow:inset 0 0 14px rgba(224,183,92,.1)}
+  .mbtn.warn:hover{border-color:var(--amber);color:var(--amber)}
+
+  .mode-now{
+    display:flex;align-items:center;gap:11px;margin-bottom:13px;
+    padding:11px 13px;border-radius:9px;background:var(--panel2);border:1px solid var(--line2);
+  }
+  .mode-now .big-led{width:14px;height:14px;border-radius:50%;background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
+  .mode-now .txt{font-family:var(--mono);font-size:11px;color:var(--dim);letter-spacing:.1em}
+  .mode-now .txt b{display:block;font-family:var(--disp);font-size:15px;color:var(--fg);letter-spacing:.04em;margin-top:1px}
+
+  /* arm action grid */
+  .agrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+  .abtn{
+    font-family:var(--sans);font-size:12px;font-weight:500;
+    padding:10px 4px;border-radius:8px;cursor:pointer;text-align:center;
+    background:var(--panel2);border:1px solid var(--line);color:var(--fg);
+    transition:all .14s;display:flex;flex-direction:column;align-items:center;gap:5px;
+  }
+  .abtn .em{font-size:17px;line-height:1}
+  .abtn:hover{border-color:var(--cyan);background:#16222a;transform:translateY(-1px)}
+  .abtn:active{transform:translateY(0)}
+
+  /* audio/led */
+  .row{display:flex;align-items:center;gap:10px;margin-bottom:13px}
+  .row:last-child{margin-bottom:0}
+  .row .rl{font-family:var(--mono);font-size:10px;color:var(--dim);width:42px;letter-spacing:.08em;flex-shrink:0}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;height:5px;border-radius:5px;flex:1;
+    background:linear-gradient(90deg,var(--lime) 0%,var(--lime) 50%,var(--line2) 50%,var(--line2) 100%);
+    outline:none;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+    background:#fff;border:2px solid var(--lime);box-shadow:0 0 8px rgba(224,183,92,.65);cursor:grab;
+  }
+  .val{font-family:var(--mono);font-size:12px;color:var(--cyan);width:38px;text-align:right}
+  .tinput{
+    flex:1;background:var(--bg);border:1px solid var(--line2);border-radius:7px;
+    padding:8px 11px;color:var(--fg);font-family:var(--sans);font-size:13px;outline:none;
+  }
+  .tinput:focus{border-color:var(--cyan)}
+  .ibtn{
+    font-family:var(--disp);font-weight:600;font-size:12px;padding:8px 13px;border-radius:7px;cursor:pointer;
+    background:var(--grad);color:#0c1a2e;border:none;letter-spacing:.04em;flex-shrink:0;
+  }
+  .ibtn.ghost{background:var(--panel2);color:var(--fg);border:1px solid var(--line2)}
+  .ibtn.ghost:hover{border-color:var(--cyan)}
+  .swatch{width:30px;height:30px;border-radius:7px;border:2px solid var(--line2);cursor:pointer;flex-shrink:0}
+
+  /* joystick */
+  .joy-wrap{display:flex;gap:18px;align-items:center}
+  .joy{
+    width:178px;height:178px;border-radius:50%;flex-shrink:0;position:relative;cursor:grab;
+    background:radial-gradient(circle at 50% 50%,var(--panel2),var(--bg));
+    border:1px solid var(--line2);
+    box-shadow:inset 0 0 40px rgba(0,0,0,.6);
+  }
+  .joy:active{cursor:grabbing}
+  .joy .ring{position:absolute;inset:0;border-radius:50%;border:1px dashed var(--line2);margin:30px}
+  .joy .cross-h,.joy .cross-v{position:absolute;background:var(--line2)}
+  .joy .cross-h{left:14px;right:14px;top:50%;height:1px}
+  .joy .cross-v{top:14px;bottom:14px;left:50%;width:1px}
+  .joy .nub{
+    position:absolute;width:42px;height:42px;border-radius:50%;left:50%;top:50%;
+    transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 35% 30%,var(--lime),var(--lime-dim));
+    box-shadow:0 0 22px rgba(224,183,92,.55),inset 0 -3px 8px rgba(0,0,0,.3);
+    transition:box-shadow .2s;
+  }
+  .joy .dir{position:absolute;font-family:var(--mono);font-size:9px;color:var(--faint);letter-spacing:.1em}
+  .joy .dir.up{top:7px;left:50%;transform:translateX(-50%)}
+  .joy .dir.dn{bottom:7px;left:50%;transform:translateX(-50%)}
+  .joy .dir.lf{left:8px;top:50%;transform:translateY(-50%)}
+  .joy .dir.rt{right:8px;top:50%;transform:translateY(-50%)}
+  .joy-read{display:flex;flex-direction:column;gap:11px}
+  .vread{font-family:var(--mono);font-size:11px}
+  .vread .k{color:var(--dim);letter-spacing:.1em}
+  .vread .b{
+    font-size:22px;color:var(--lime);font-weight:600;
+    display:inline-block;min-width:74px;
+  }
+  .vread .b.cyan{color:var(--cyan)}
+
+  /* sensor / imu */
+  .imu-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-bottom:13px}
+  .imu-cell{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px;text-align:center}
+  .imu-cell .k{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.12em}
+  .imu-cell .v{font-family:var(--mono);font-size:21px;font-weight:600;color:var(--cyan);margin-top:3px}
+  .imu-cell .bar{height:3px;border-radius:3px;background:var(--line2);margin-top:7px;overflow:hidden;position:relative}
+  .imu-cell .bar i{position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--cyan);box-shadow:0 0 6px var(--cyan);transition:left .2s}
+
+  .cam{
+    border-radius:9px;overflow:hidden;border:1px solid var(--line2);position:relative;
+    background:#05080b;aspect-ratio:16/10;
+  }
+  .cam canvas{width:100%;height:100%;display:block}
+  .cam .ov{position:absolute;top:9px;left:9px;display:flex;align-items:center;gap:7px;
+    font-family:var(--mono);font-size:10px;color:var(--lime);letter-spacing:.1em;
+    background:rgba(0,0,0,.5);padding:3px 8px;border-radius:5px;backdrop-filter:blur(4px)}
+  .cam .ov .rec{width:7px;height:7px;border-radius:50%;background:var(--red);animation:pulse 1.4s infinite}
+  .cam .res{position:absolute;bottom:9px;right:9px;font-family:var(--mono);font-size:9.5px;color:var(--dim);background:rgba(0,0,0,.5);padding:2px 7px;border-radius:5px}
+
+  /* viewer */
+  .viewer{flex:1;border-radius:9px;overflow:hidden;border:1px solid var(--line2);position:relative;background:radial-gradient(circle at 50% 40%,#0d141c,#05080b);min-height:0}
+  .viewer canvas{width:100%;height:100%;display:block}
+  .viewer .badge3d{position:absolute;top:9px;left:9px;font-family:var(--mono);font-size:9.5px;color:var(--cyan);letter-spacing:.1em;background:rgba(0,0,0,.45);padding:3px 8px;border-radius:5px;backdrop-filter:blur(4px)}
+  .viewer .hint{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:9px;color:var(--faint);letter-spacing:.08em}
+  .viewer .vcam{position:absolute;top:9px;right:9px;display:flex;gap:5px}
+  .viewer .vcam button{width:26px;height:26px;border-radius:6px;background:rgba(0,0,0,.4);border:1px solid var(--line2);color:var(--dim);cursor:pointer;font-size:13px}
+  .viewer .vcam button:hover{color:var(--cyan);border-color:var(--cyan)}
+
+  /* command log */
+  .log{
+    flex:1;min-height:0;overflow-y:auto;font-family:var(--mono);font-size:11.5px;line-height:1.85;
+    padding:12px 14px;background:#05080b;
+  }
+  .log .ln{display:flex;gap:9px}
+  .log .ts{color:var(--faint);flex-shrink:0}
+  .log .msg{color:var(--fg)}
+  .log .msg.ok{color:var(--lime)}
+  .log .msg.warn{color:var(--amber)}
+  .log .msg.err{color:var(--red)}
+
+  /* JOINT VIEW */
+  .grid-joint{display:grid;height:100%;gap:14px;grid-template-columns:1fr 420px}
+  .jtabs{display:flex;gap:6px;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .jtab{font-family:var(--disp);font-weight:600;font-size:12px;padding:7px 14px;border-radius:7px;cursor:pointer;
+    background:var(--panel2);border:1px solid var(--line2);color:var(--dim);letter-spacing:.04em}
+  .jtab.on{background:rgba(91,149,209,.12);border-color:var(--cyan);color:var(--cyan)}
+  .jtoolbar{display:flex;align-items:center;gap:10px;padding:12px 15px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .jstart{font-family:var(--disp);font-weight:700;font-size:13px;padding:9px 18px;border-radius:8px;cursor:pointer;
+    background:var(--grad);color:#0c1a2e;border:none;letter-spacing:.05em}
+  .jstart.stop{background:linear-gradient(180deg,#ff5151,#cc1f1f);color:#fff}
+  .jrow{display:grid;grid-template-columns:130px 64px 1fr 60px 44px;align-items:center;gap:10px;padding:9px 15px;border-bottom:1px solid var(--line)}
+  .jrow:hover{background:rgba(91,149,209,.03)}
+  .jname{font-family:var(--sans);font-size:12.5px}
+  .jcur{font-family:var(--mono);font-size:12px;color:var(--dim);text-align:right}
+  .jtgt{font-family:var(--mono);font-size:12px;color:var(--cyan);text-align:right}
+  .jgo{font-family:var(--disp);font-weight:600;font-size:11px;padding:5px;border-radius:6px;cursor:pointer;background:var(--panel2);border:1px solid var(--line2);color:var(--fg)}
+  .jgo:hover{border-color:var(--lime);color:var(--lime)}
+  .jhead{display:grid;grid-template-columns:130px 64px 1fr 60px 44px;gap:10px;padding:8px 15px;font-family:var(--mono);font-size:9.5px;color:var(--faint);letter-spacing:.1em;text-transform:uppercase;border-bottom:1px solid var(--line2)}
+
+  .callout-safe{display:flex;gap:10px;align-items:flex-start;margin:13px 15px;padding:11px 13px;border-radius:9px;
+    background:rgba(255,179,64,.07);border:1px solid rgba(255,179,64,.3)}
+  .callout-safe .i{color:var(--amber);font-size:15px}
+  .callout-safe p{font-size:11.5px;color:#d8c39a;line-height:1.5}
+
+  .footer-note{position:fixed;bottom:8px;right:14px;font-family:var(--mono);font-size:9px;color:var(--faint);letter-spacing:.1em;z-index:50}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ════ TOP BAR ════ -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#0c1a2e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="8" width="12" height="10" rx="2"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1"/>
+          <path d="M9 13h.01M15 13h.01"/><path d="M6 12H3M21 12h-3"/>
+        </svg>
+      </div>
+      <div>
+        <div class="name">HUMA<b>NOID</b></div>
+        <div class="sub">Controller · v0.1</div>
+      </div>
+    </div>
+
+    <div class="robot-select" title="제어할 휴머노이드 선택">
+      <span class="lbl">ROBOT</span>
+      <select id="robotSel">
+        <option>Unitree G1 · 29DOF</option>
+        <option>Unitree H1-2</option>
+        <option>+ 프로파일 추가…</option>
+      </select>
+    </div>
+
+    <div class="conn-pill">
+      <span class="dot"></span>
+      <span class="seg"><span class="k">IF</span><span class="v" id="ifv">enp3s0</span></span>
+      <span class="seg"><span class="k">DOMAIN</span><span class="v">0</span></span>
+      <span class="seg"><span class="k">IP</span><span class="v">192.168.123.10</span></span>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="mode-tag" id="modeTag"><span class="led"></span>AI MODE</div>
+    <button class="estop" id="estop">E-STOP</button>
+  </div>
+
+  <!-- ════ TABS ════ -->
+  <div class="tabs">
+    <div class="tab active" data-view="ctrl"><span class="num">01</span>제어</div>
+    <div class="tab" data-view="joint"><span class="num">02</span>관절 제어</div>
+  </div>
+
+  <!-- ════ BODY ════ -->
+  <div class="body">
+
+    <!-- ───── CONTROL VIEW ───── -->
+    <div class="view active" id="view-ctrl">
+      <div class="grid-ctrl">
+
+        <!-- LEFT -->
+        <div class="col">
+          <!-- mode -->
+          <div class="panel stagger" style="animation-delay:.05s">
+            <div class="phead"><span class="ic"></span><h3>모드 제어</h3></div>
+            <div class="pbody">
+              <div class="mode-now">
+                <span class="big-led" id="bigLed"></span>
+                <span class="txt">현재 모드<b id="modeName">AI · Ready</b></span>
+              </div>
+              <div class="mgrid">
+                <div class="mbtn on" data-mode="레디 (FSM4)">레디</div>
+                <div class="mbtn" data-mode="보행 (FSM501)">보행 제어</div>
+                <div class="mbtn" data-mode="Zero Torque">Zero Torque</div>
+                <div class="mbtn warn" data-mode="디버그" data-warn="1">디버그 모드</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- arm -->
+          <div class="panel stagger" style="animation-delay:.12s">
+            <div class="phead"><span class="ic"></span><h3>팔 동작</h3><span class="tag">STANDING</span></div>
+            <div class="pbody">
+              <div class="agrid">
+                <div class="abtn" data-arm="악수"><span class="em">🤝</span>악수</div>
+                <div class="abtn" data-arm="하이파이브"><span class="em">✋</span>하이파이브</div>
+                <div class="abtn" data-arm="포옹"><span class="em">🫂</span>포옹</div>
+                <div class="abtn" data-arm="박수"><span class="em">👏</span>박수</div>
+                <div class="abtn" data-arm="손흔들기"><span class="em">👋</span>손흔들기</div>
+                <div class="abtn" data-arm="양손올리기"><span class="em">🙌</span>양손</div>
+                <div class="abtn" data-arm="하트"><span class="em">💗</span>하트</div>
+                <div class="abtn" data-arm="키스"><span class="em">😘</span>키스</div>
+                <div class="abtn" data-arm="팔 해제"><span class="em">⏏</span>해제</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- audio/led -->
+          <div class="panel stagger" style="animation-delay:.19s">
+            <div class="phead"><span class="ic"></span><h3>오디오 / LED</h3></div>
+            <div class="pbody">
+              <div class="row">
+                <span class="rl">VOL</span>
+                <input type="range" id="vol" min="0" max="100" value="50">
+                <span class="val" id="volv">50</span>
+              </div>
+              <div class="row">
+                <span class="rl">TTS</span>
+                <input class="tinput" id="tts" placeholder="발화할 한국어 텍스트…">
+                <button class="ibtn" data-tts>발화</button>
+              </div>
+              <div class="row">
+                <span class="rl">LED</span>
+                <input type="color" class="swatch" id="led" value="#5b95d1">
+                <button class="ibtn ghost" data-led>적용</button>
+                <span class="val" id="ledv" style="width:auto;color:var(--dim)">#5B95D1</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CENTER -->
+        <div class="col">
+          <!-- loco -->
+          <div class="panel stagger" style="animation-delay:.08s">
+            <div class="phead"><span class="ic"></span><h3>보행 제어</h3><span class="tag">AI MODE</span></div>
+            <div class="pbody">
+              <div class="joy-wrap">
+                <div class="joy" id="joy">
+                  <div class="ring"></div>
+                  <div class="cross-h"></div><div class="cross-v"></div>
+                  <span class="dir up">전진</span><span class="dir dn">후진</span>
+                  <span class="dir lf">좌</span><span class="dir rt">우</span>
+                  <div class="nub" id="nub"></div>
+                </div>
+                <div class="joy-read">
+                  <div class="vread"><span class="k">vx ▸ 전후</span><br><span class="b" id="vx">0.00</span></div>
+                  <div class="vread"><span class="k">vy ▸ 좌우</span><br><span class="b" id="vy">0.00</span></div>
+                  <div class="vread"><span class="k">vz ▸ 회전</span><br><span class="b cyan" id="vzr">0.00</span></div>
+                  <div class="row" style="margin:4px 0 0">
+                    <input type="range" id="vz" min="-100" max="100" value="0" style="width:140px">
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- sensors -->
+          <div class="panel stagger" style="animation-delay:.15s;flex:1;display:flex;flex-direction:column">
+            <div class="phead"><span class="ic"></span><h3>센서 모니터</h3><span class="tag" id="camtag">RX 30fps</span></div>
+            <div class="pbody" style="flex:1;display:flex;flex-direction:column;gap:13px;min-height:0">
+              <div class="imu-grid">
+                <div class="imu-cell"><div class="k">ROLL</div><div class="v" id="roll">+0.0°</div><div class="bar"><i id="rollb"></i></div></div>
+                <div class="imu-cell"><div class="k">PITCH</div><div class="v" id="pitch">+0.0°</div><div class="bar"><i id="pitchb"></i></div></div>
+                <div class="imu-cell"><div class="k">YAW</div><div class="v" id="yaw">+0.0°</div><div class="bar"><i id="yawb"></i></div></div>
+              </div>
+              <div class="cam" style="flex:1">
+                <canvas id="camcv"></canvas>
+                <div class="ov"><span class="rec"></span>CAM · ZMQ 192.168.123.164</div>
+                <div class="res">1280×720</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT -->
+        <div class="col">
+          <!-- viewer -->
+          <div class="panel stagger" style="animation-delay:.1s;flex:1;display:flex;flex-direction:column">
+            <div class="phead"><span class="ic"></span><h3>3D 뷰어</h3><span class="tag">three.js · LIVE</span></div>
+            <div class="pbody" style="flex:1;display:flex;min-height:0">
+              <div class="viewer">
+                <canvas id="robotcv"></canvas>
+                <div class="badge3d">RENDER · 60fps · x0.02 y0.01 z0.79</div>
+                <div class="vcam">
+                  <button title="회전">⟳</button><button title="줌+">+</button><button title="줌−">−</button>
+                </div>
+                <div class="hint">드래그: 회전 · 스크롤: 줌</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- log -->
+          <div class="panel stagger" style="animation-delay:.17s;flex:1;display:flex;flex-direction:column;max-height:38%">
+            <div class="phead"><span class="ic"></span><h3>명령 로그</h3>
+              <span class="tag" style="cursor:pointer" id="logclear">CLEAR</span></div>
+            <div class="log" id="log"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ───── JOINT VIEW ───── -->
+    <div class="view" id="view-joint">
+      <div class="grid-joint">
+        <!-- left: joints -->
+        <div class="panel" style="display:flex;flex-direction:column;min-height:0">
+          <div class="phead"><span class="ic"></span><h3>관절 제어</h3><span class="tag">DEBUG ONLY</span></div>
+          <div class="jtoolbar">
+            <button class="jstart" id="jstart">▶ 제어 시작</button>
+            <span class="rl" style="font-family:var(--mono);font-size:10px;color:var(--dim)">이동시간</span>
+            <input type="range" id="jdur" min="5" max="100" value="30" style="width:120px">
+            <span class="val" id="jdurv">3.0s</span>
+            <div style="flex:1"></div>
+            <button class="ibtn ghost" id="jcopy">현재값 복사</button>
+            <button class="ibtn" id="japply">전체 적용</button>
+          </div>
+          <div class="callout-safe">
+            <span class="i">⚠</span>
+            <p>저수준 관절 제어는 <b>디버그 모드</b>에서만 동작. 크레인/안전장치 체결을 먼저 확인하세요.</p>
+          </div>
+          <div class="jtabs">
+            <div class="jtab on" data-grp="왼팔">왼팔</div>
+            <div class="jtab" data-grp="오른팔">오른팔</div>
+            <div class="jtab" data-grp="허리">허리</div>
+            <div class="jtab" data-grp="왼다리">왼다리</div>
+            <div class="jtab" data-grp="오른다리">오른다리</div>
+          </div>
+          <div class="jhead"><span>관절명</span><span style="text-align:right">현재</span><span style="text-align:center">목표 슬라이더</span><span style="text-align:right">목표</span><span></span></div>
+          <div id="jrows" style="flex:1;overflow-y:auto"></div>
+        </div>
+
+        <!-- right: viewer + sin -->
+        <div class="col">
+          <div class="panel" style="flex:1;display:flex;flex-direction:column;min-height:0">
+            <div class="phead"><span class="ic"></span><h3>3D 미리보기</h3><span class="tag" id="prevtag">LIVE</span></div>
+            <div class="pbody" style="flex:1;display:flex;min-height:0">
+              <div class="viewer">
+                <canvas id="robotcv2"></canvas>
+                <div class="badge3d" id="prevbadge">LIVE · 실제 로봇 추종</div>
+                <div class="hint">슬라이더 조작 시 미리보기 → Go 시 전송</div>
+              </div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="phead"><span class="ic"></span><h3>진자 운동</h3></div>
+            <div class="pbody">
+              <div class="row">
+                <span class="rl">관절</span>
+                <select class="tinput" id="sinj" style="flex:1">
+                  <option>15: LeftShoulderPitch</option><option>18: LeftElbow</option><option>3: LeftKnee</option>
+                </select>
+              </div>
+              <div class="row"><span class="rl">진폭</span><input type="range" id="sinamp" min="1" max="45" value="10"><span class="val" id="sinampv">10°</span></div>
+              <div class="row"><span class="rl">주파수</span><input type="range" id="sinfreq" min="1" max="30" value="5"><span class="val" id="sinfreqv">0.5Hz</span></div>
+              <div class="row" style="gap:7px">
+                <button class="ibtn" style="flex:1" id="sinstart">시작</button>
+                <button class="ibtn ghost" style="flex:1" id="sinstop">정지</button>
+                <button class="ibtn ghost" style="flex:1">전체 정지</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="footer-note">MOCKUP · 실데이터 아님 · docs/ui_mockup.html</div>
+
+<script>
+// ───────── tabs ─────────
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById('view-'+t.dataset.view).classList.add('active');
+});
+
+// ───────── log ─────────
+const logEl=document.getElementById('log');
+function log(msg,cls=''){
+  const t=new Date().toLocaleTimeString('en-GB');
+  const ln=document.createElement('div');ln.className='ln';
+  ln.innerHTML=`<span class="ts">[${t}]</span><span class="msg ${cls}">${msg}</span>`;
+  logEl.appendChild(ln);logEl.scrollTop=logEl.scrollHeight;
+  while(logEl.children.length>60)logEl.removeChild(logEl.firstChild);
+}
+document.getElementById('logclear').onclick=()=>logEl.innerHTML='';
+log('Connected via enp3s0 (DOMAIN_ID=0)','ok');
+log('MotionSwitcher / Loco / Arm / Audio Init');
+log('rt/lowstate 구독 시작');
+
+// ───────── mode ─────────
+document.querySelectorAll('.mbtn').forEach(b=>b.onclick=()=>{
+  if(b.dataset.warn && !confirm('디버그 모드: 로봇이 균형을 잡지 못합니다.\n크레인 체결 확인. 전환할까요?'))return;
+  document.querySelectorAll('.mbtn').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+  const m=b.dataset.mode;
+  const debug=!!b.dataset.warn;
+  document.getElementById('modeName').textContent=debug?'DEBUG':'AI · '+m;
+  document.getElementById('modeTag').innerHTML=`<span class="led"></span>${debug?'DEBUG':'AI'} MODE`;
+  const led=document.getElementById('bigLed'), c=debug?'#e09140':'#5b95d1';
+  led.style.background=c;led.style.boxShadow='0 0 14px '+c;
+  document.querySelector('#modeTag .led').style.background=c;
+  document.querySelector('#modeTag .led').style.boxShadow='0 0 10px '+c;
+  log('SelectMode → '+m,debug?'warn':'ok');
+});
+
+// ───────── arm ─────────
+document.querySelectorAll('.abtn').forEach(b=>b.onclick=()=>log('ArmAction('+b.dataset.arm+')','ok'));
+
+// ───────── audio/led ─────────
+const vol=document.getElementById('vol');
+function fillRange(r){const p=(r.value-r.min)/(r.max-r.min)*100;r.style.background=`linear-gradient(90deg,var(--lime) ${p}%,var(--line2) ${p}%)`;}
+vol.oninput=()=>{document.getElementById('volv').textContent=vol.value;fillRange(vol);};
+vol.onchange=()=>log('SetVolume('+vol.value+')');fillRange(vol);
+document.querySelector('[data-tts]').onclick=()=>{const v=document.getElementById('tts').value.trim();if(v)log('TTS: '+v.slice(0,24),'ok');};
+const led=document.getElementById('led');
+led.oninput=()=>document.getElementById('ledv').textContent=led.value.toUpperCase();
+document.querySelector('[data-led]').onclick=()=>{const h=led.value;const r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16);log(`LED(${r},${g},${b})`);};
+
+// ───────── joystick ─────────
+const joy=document.getElementById('joy'),nub=document.getElementById('nub');
+let drag=false;const R=68;
+function setJoy(dx,dy){
+  const d=Math.hypot(dx,dy);if(d>R){dx=dx/d*R;dy=dy/d*R;}
+  nub.style.left=`calc(50% + ${dx}px)`;nub.style.top=`calc(50% + ${dy}px)`;
+  const vx=(-dy/R*0.5),vy=(-dx/R*0.3);
+  document.getElementById('vx').textContent=vx.toFixed(2);
+  document.getElementById('vy').textContent=vy.toFixed(2);
+}
+function joyEvt(e){const r=joy.getBoundingClientRect();const cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left-r.width/2;const cy=(e.touches?e.touches[0].clientY:e.clientY)-r.top-r.height/2;setJoy(cx,cy);}
+joy.addEventListener('mousedown',e=>{drag=true;nub.style.transition='none';joyEvt(e);});
+window.addEventListener('mousemove',e=>{if(drag)joyEvt(e);});
+window.addEventListener('mouseup',()=>{if(!drag)return;drag=false;nub.style.transition='all .25s cubic-bezier(.2,1.5,.4,1)';setJoy(0,0);log('Move(0.00, 0.00, 0.00)');});
+const vz=document.getElementById('vz');
+vz.oninput=()=>{const v=vz.value/100*0.5;document.getElementById('vzr').textContent=v.toFixed(2);fillRange(vz);};
+vz.onchange=()=>{const v=vz.value/100*0.5;log(`Move(0, 0, ${v.toFixed(2)})`);setTimeout(()=>{vz.value=0;vz.oninput();},400);};
+vz.style.setProperty('background','linear-gradient(90deg,var(--line2) 50%,var(--lime) 50%)');
+
+// ───────── E-STOP ─────────
+document.getElementById('estop').onclick=function(){this.classList.add('armed');setTimeout(()=>this.classList.remove('armed'),3000);log('E-STOP: Damp() · 관절루프 정지 · 전 모터 댐핑','err');};
+
+// ───────── IMU fake telemetry ─────────
+let ti=0;
+setInterval(()=>{
+  ti+=0.05;
+  const r=Math.sin(ti)*4.2,p=Math.sin(ti*0.7+1)*3.1,y=Math.sin(ti*0.4)*12;
+  const set=(id,v,bid,mx)=>{document.getElementById(id).textContent=(v>=0?'+':'')+v.toFixed(1)+'°';
+    document.getElementById(bid).style.left=(50+v/mx*50)+'%';};
+  set('roll',r,'rollb',20);set('pitch',p,'pitchb',20);set('yaw',y,'yawb',40);
+},200);
+
+// ───────── camera fake ─────────
+const cam=document.getElementById('camcv'),cx=cam.getContext('2d');
+function drawCam(){
+  const w=cam.width=cam.clientWidth,h=cam.height=cam.clientHeight;
+  const g=cx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#0a1419');g.addColorStop(1,'#06100c');
+  cx.fillStyle=g;cx.fillRect(0,0,w,h);
+  // floor grid perspective
+  cx.strokeStyle='rgba(91,149,209,.13)';cx.lineWidth=1;
+  const t=Date.now()/1000;
+  for(let i=0;i<10;i++){const yy=h*0.5+i*i*2.0+ (t*30%20);cx.beginPath();cx.moveTo(0,yy);cx.lineTo(w,yy);cx.stroke();}
+  for(let i=-6;i<=6;i++){cx.beginPath();cx.moveTo(w/2+i*14,h*0.5);cx.lineTo(w/2+i*90,h);cx.stroke();}
+  // moving object
+  const ox=w/2+Math.sin(t*0.6)*w*0.18;
+  cx.fillStyle='rgba(224,183,92,.85)';cx.fillRect(ox-12,h*0.42,24,40);
+  cx.fillStyle='rgba(224,183,92,.4)';cx.fillRect(ox-12,h*0.42,24,6);
+  // hud
+  cx.strokeStyle='rgba(223,231,239,.25)';cx.strokeRect(w*0.5-22,h*0.5-22,44,44);
+  requestAnimationFrame(drawCam);
+}
+requestAnimationFrame(drawCam);
+
+// ───────── robot viewer (2D skeleton stand-in) ─────────
+function makeViewer(canvasId,getPose){
+  const cv=document.getElementById(canvasId),c=cv.getContext('2d');
+  let az=0;
+  function frame(){
+    const w=cv.width=cv.clientWidth,h=cv.height=cv.clientHeight;
+    c.clearRect(0,0,w,h);
+    const cxp=w/2,cyp=h*0.52,s=Math.min(w,h)*0.0044*30;
+    // ground ellipse
+    c.strokeStyle='rgba(91,149,209,.12)';c.beginPath();c.ellipse(cxp,cyp+s*4.6,s*3.2,s*0.9,0,0,7);c.stroke();
+    const p=getPose();
+    az+=0.005;
+    const sw=Math.sin(az);
+    // joints (very rough humanoid)
+    const hip=[cxp,cyp+s*0.5], neck=[cxp,cyp-s*2.2], head=[cxp,cyp-s*3.0];
+    const sh=s*1.0;
+    function lerp(a,b){return [a[0]+(b[0]-a[0]),a[1]+(b[1]-a[1])];}
+    const shoulderL=[cxp-sh*0.9,cyp-s*1.9], shoulderR=[cxp+sh*0.9,cyp-s*1.9];
+    const elbowL=[shoulderL[0]-Math.cos(p.la)*s*1.2, shoulderL[1]+Math.sin(p.la)*s*1.2];
+    const handL=[elbowL[0]-Math.cos(p.la*0.6)*s*1.1, elbowL[1]+Math.sin(p.la*0.6)*s*1.1];
+    const elbowR=[shoulderR[0]+Math.cos(p.ra)*s*1.2, shoulderR[1]+Math.sin(p.ra)*s*1.2];
+    const handR=[elbowR[0]+Math.cos(p.ra*0.6)*s*1.1, elbowR[1]+Math.sin(p.ra*0.6)*s*1.1];
+    const hipL=[cxp-sh*0.5,cyp+s*0.5], hipR=[cxp+sh*0.5,cyp+s*0.5];
+    const kneeL=[hipL[0]+sw*s*0.2,cyp+s*2.2], kneeR=[hipR[0]-sw*s*0.2,cyp+s*2.2];
+    const footL=[kneeL[0],cyp+s*4.0], footR=[kneeR[0],cyp+s*4.0];
+    function bone(a,b,col,wd){c.strokeStyle=col;c.lineWidth=wd;c.lineCap='round';c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();}
+    function jt(a,col){c.fillStyle=col;c.beginPath();c.arc(a[0],a[1],s*0.28,0,7);c.fill();}
+    const lime='#e0b75c',cyan='#5b95d1',dim='#48586c';
+    bone(hip,neck,dim,s*0.7);bone(neck,head,dim,s*0.55);
+    bone(shoulderL,shoulderR,dim,s*0.5);
+    bone(shoulderL,elbowL,p.previewL?lime:cyan,s*0.4);bone(elbowL,handL,p.previewL?lime:cyan,s*0.35);
+    bone(shoulderR,elbowR,p.previewR?lime:cyan,s*0.4);bone(elbowR,handR,p.previewR?lime:cyan,s*0.35);
+    bone(hip,hipL,dim,s*0.45);bone(hip,hipR,dim,s*0.45);
+    bone(hipL,kneeL,cyan,s*0.45);bone(kneeL,footL,cyan,s*0.4);
+    bone(hipR,kneeR,cyan,s*0.45);bone(kneeR,footR,cyan,s*0.4);
+    c.fillStyle='#0d141c';c.strokeStyle=dim;c.lineWidth=s*0.18;
+    c.beginPath();c.arc(head[0],head[1],s*0.62,0,7);c.fill();c.stroke();
+    [shoulderL,shoulderR,elbowL,elbowR,hipL,hipR,kneeL,kneeR].forEach(j=>jt(j,'#0d141c'));
+    [elbowL,elbowR].forEach(j=>{c.strokeStyle=lime;c.lineWidth=1.5;c.beginPath();c.arc(j[0],j[1],s*0.3,0,7);c.stroke();});
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+// live pose (gentle idle motion)
+let armA=0;
+setInterval(()=>armA+=0.04,30);
+makeViewer('robotcv',()=>({la:0.5+Math.sin(armA)*0.15,ra:0.5+Math.cos(armA)*0.15,previewL:false,previewR:false}));
+
+// ───────── joint tab ─────────
+const JOINTS={
+ '왼팔':['LeftShoulderPitch','LeftShoulderRoll','LeftShoulderYaw','LeftElbow','LeftWristRoll','LeftWristPitch','LeftWristYaw'],
+ '오른팔':['RightShoulderPitch','RightShoulderRoll','RightShoulderYaw','RightElbow','RightWristRoll','RightWristPitch','RightWristYaw'],
+ '허리':['WaistYaw','WaistRoll','WaistPitch'],
+ '왼다리':['LeftHipPitch','LeftHipRoll','LeftHipYaw','LeftKnee','LeftAnklePitch','LeftAnkleRoll'],
+ '오른다리':['RightHipPitch','RightHipRoll','RightHipYaw','RightKnee','RightAnklePitch','RightAnkleRoll'],
+};
+let jactive=false, previewOn=false;
+function renderJoints(grp){
+  const box=document.getElementById('jrows');box.innerHTML='';
+  JOINTS[grp].forEach((n,i)=>{
+    const row=document.createElement('div');row.className='jrow';
+    const cur=(Math.sin(i+1)*15).toFixed(1);
+    row.innerHTML=`<span class="jname">${n}</span>
+      <span class="jcur" data-cur>+${cur}°</span>
+      <input type="range" min="-90" max="90" value="${Math.round(cur)}" ${jactive?'':'disabled'}>
+      <span class="jtgt">+${cur}°</span>
+      <button class="jgo" ${jactive?'':'disabled'}>Go</button>`;
+    const sl=row.querySelector('input'),tg=row.querySelector('.jtgt');
+    sl.oninput=()=>{tg.textContent=(sl.value>=0?'+':'')+(+sl.value).toFixed(1)+'°';fillRange(sl);
+      if(jactive){previewOn=true;document.getElementById('prevtag').textContent='PREVIEW';document.getElementById('prevbadge').textContent='● 미리보기 · 전송 전 확인';document.getElementById('prevbadge').style.color='#e0b75c';}};
+    fillRange(sl);
+    row.querySelector('.jgo').onclick=()=>{log(`Joint[${n}] → ${sl.value}° (3.0s)`,'ok');};
+    box.appendChild(row);
+  });
+}
+renderJoints('왼팔');
+document.querySelectorAll('.jtab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.jtab').forEach(x=>x.classList.remove('on'));t.classList.add('on');renderJoints(t.dataset.grp);
+});
+const jstart=document.getElementById('jstart');
+jstart.onclick=()=>{
+  if(!jactive){if(!confirm('저수준 관절 제어 시작.\n크레인/안전장치 체결 확인. 계속할까요?'))return;
+    jactive=true;jstart.textContent='■ 제어 중지';jstart.classList.add('stop');log('Joint control started (500Hz)','ok');}
+  else{jactive=false;jstart.textContent='▶ 제어 시작';jstart.classList.remove('stop');previewOn=false;
+    document.getElementById('prevtag').textContent='LIVE';document.getElementById('prevbadge').textContent='LIVE · 실제 로봇 추종';document.getElementById('prevbadge').style.color='#5b95d1';
+    log('Joint control stopped');}
+  renderJoints(document.querySelector('.jtab.on').dataset.grp);
+};
+document.getElementById('japply').onclick=()=>{if(!jactive){alert('먼저 제어 시작');return;}log('SetAllJointTargets(...) 전송','ok');previewOn=false;document.getElementById('prevtag').textContent='LIVE';document.getElementById('prevbadge').textContent='LIVE · 실제 로봇 추종';document.getElementById('prevbadge').style.color='#5b95d1';};
+document.getElementById('jcopy').onclick=()=>{renderJoints(document.querySelector('.jtab.on').dataset.grp);log('현재값 복사');};
+const jdur=document.getElementById('jdur');jdur.oninput=()=>{document.getElementById('jdurv').textContent=(jdur.value/10).toFixed(1)+'s';fillRange(jdur);};fillRange(jdur);
+const sa=document.getElementById('sinamp'),sf=document.getElementById('sinfreq');
+sa.oninput=()=>{document.getElementById('sinampv').textContent=sa.value+'°';fillRange(sa);};fillRange(sa);
+sf.oninput=()=>{document.getElementById('sinfreqv').textContent=(sf.value/10).toFixed(1)+'Hz';fillRange(sf);};fillRange(sf);
+document.getElementById('sinstart').onclick=()=>log('Sin['+document.getElementById('sinj').value.split(':')[0]+'] amp='+sa.value+'° freq='+(sf.value/10).toFixed(1)+'Hz','ok');
+document.getElementById('sinstop').onclick=()=>log('Sin stopped');
+makeViewer('robotcv2',()=>({la:0.5+Math.sin(armA)*(previewOn?0.4:0.12),ra:0.5+Math.cos(armA)*0.12,previewL:previewOn,previewR:false}));
+</script>
+</body>
+</html>
