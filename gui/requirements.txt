@@ -1,5 +1,8 @@
-psutil
+PyQt5
+numpy
+scipy
 opencv-python
 Pillow
-numpy
+psutil
 gtts
+mujoco
